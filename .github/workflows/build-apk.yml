@@ -41,6 +41,13 @@ jobs:
           echo
           echo "Build-system files:"
           find app/src/main/cpp/native-src -type f \( -name CMakeLists.txt -o -name Android.mk -o -name Application.mk \) -print
+          # The supplied archive contains an unfinished "port" placeholder.
+          # The endpoint override is disabled, so zero keeps the default server discovery path.
+          CONFIG_HEADER="app/src/main/cpp/native-src/jni/client_config.h"
+          if grep -q 'ForceServerEndpoint = false' "$CONFIG_HEADER" && grep -q 'ServerPort = port;' "$CONFIG_HEADER"; then
+            sed -i 's/ServerPort = port;/ServerPort = 0; \/\/ placeholder; endpoint override is disabled/' "$CONFIG_HEADER"
+            echo "::notice::Replaced undefined port placeholder with 0; ForceServerEndpoint remains disabled."
+          fi
           echo "Relevant native build configuration:"
           for f in app/src/main/cpp/native-src/jni/client_config.h app/src/main/cpp/native-src/jni/Android.mk app/src/main/cpp/native-src/jni/Application.mk; do
             if [ -f "$f" ]; then echo "--- $f"; sed -n "1,220p" "$f"; fi
