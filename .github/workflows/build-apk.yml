@@ -1,0 +1,78 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "jni.zip"
+      - "app/**"
+      - "build.gradle"
+      - "settings.gradle"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate and inspect JNI archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s jni.zip || { echo "::error::jni.zip is missing or empty"; exit 1; }
+          mkdir -p app/src/main/cpp/native-src
+          unzip -oq jni.zip -d app/src/main/cpp/native-src
+          echo "Archive file listing:"
+          find app/src/main/cpp/native-src -type f -print | sort | tee archive-files.txt
+          echo
+          echo "Native source count:"
+          find app/src/main/cpp/native-src -type f \( -iname '*.c' -o -iname '*.cc' -o -iname '*.cpp' -o -iname '*.cxx' \) | wc -l
+          echo
+          echo "Build-system files:"
+          find app/src/main/cpp/native-src -type f \( -name CMakeLists.txt -o -name Android.mk -o -name Application.mk \) -print
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and CMake
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Upload APK and archive inspection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-and-diagnostics
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            archive-files.txt
+          if-no-files-found: warn
+          retention-days: 14
