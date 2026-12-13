@@ -37,4 +37,12 @@ target_compile_options(rp_native PRIVATE
 )
 find_library(ANDROID_LOG_LIB log)
 find_library(ANDROID_LIB android)
-target_link_libraries(rp_native PRIVATE ${ANDROID_LOG_LIB} ${ANDROID_LIB} dl)
+# Link the archive's ABI-matched Dobby static library used by the hook sources.
+set(DOBBY_ARCHIVE "${NATIVE_ROOT}/jni/vendor/Dobby/${ANDROID_ABI}/libdobby.a")
+if(NOT EXISTS "${DOBBY_ARCHIVE}")
+    message(FATAL_ERROR "Missing Dobby archive for ${ANDROID_ABI}: ${DOBBY_ARCHIVE}")
+endif()
+add_library(dobby_prebuilt STATIC IMPORTED)
+set_target_properties(dobby_prebuilt PROPERTIES IMPORTED_LOCATION "${DOBBY_ARCHIVE}")
+
+target_link_libraries(rp_native PRIVATE ${ANDROID_LOG_LIB} ${ANDROID_LIB} dl dobby_prebuilt)
