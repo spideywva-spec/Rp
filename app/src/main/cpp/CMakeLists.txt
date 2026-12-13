@@ -9,6 +9,10 @@ file(GLOB_RECURSE NATIVE_SOURCES CONFIGURE_DEPENDS
     "${NATIVE_ROOT}/*.cxx"
 )
 
+# Ignore macOS AppleDouble metadata emitted by Finder archives.
+list(FILTER NATIVE_SOURCES EXCLUDE REGEX "/__MACOSX/")
+list(FILTER NATIVE_SOURCES EXCLUDE REGEX "/\\\\._[^/]*$")
+
 if(NOT NATIVE_SOURCES)
     message(FATAL_ERROR "jni.zip contains no C/C++ source files (.c/.cc/.cpp/.cxx).")
 endif()
