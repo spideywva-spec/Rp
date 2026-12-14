@@ -1,1 +1,1 @@
-Rerun LAIRD Pawn compile/deploy after compiler DLL self-copy fix.
+Deploy extracted LAIRD archive contents as-is; no Pawn recompilation.
