@@ -1,8 +1,10 @@
-name: Compile and deploy LAIRD MOD ULTRA
+name: Compile and deploy Pawn mod
 
 on:
   push:
-  pull_request:
+    paths:
+      - 'mod-input/**'
+      - '.github/workflows/compile.yml'
   workflow_dispatch:
 
 permissions:
@@ -10,176 +12,115 @@ permissions:
 
 jobs:
   compile:
-    name: Build and package oblomov AMX
+    name: Detect, compile and package Pawn mod
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract mod ZIP and build AMX
+      - name: Extract and compile any Pawn mod ZIP
         shell: pwsh
-        env:
-          FTP_SERVER: ${{ secrets.FTP_SERVER }}
-          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $workspace = $env:GITHUB_WORKSPACE
-          $archives = @(Get-ChildItem -LiteralPath $workspace -Filter '*.zip' -File -Recurse |
-            Where-Object { $_.Name -like 'LAIRD MOD ULTRA*' })
+          $archives = @(Get-ChildItem -LiteralPath "$env:GITHUB_WORKSPACE/mod-input" -Filter '*.zip' -File -ErrorAction SilentlyContinue)
           if ($archives.Count -ne 1) {
-            throw "Expected exactly one LAIRD MOD ULTRA ZIP, found $($archives.Count)."
+            throw "Put exactly one mod ZIP in mod-input/. Found: $($archives.Count)"
           }
 
-          $extractRoot = Join-Path $env:RUNNER_TEMP 'laird-mod-extracted'
-          New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
-          Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $extractRoot -Force
-          Write-Host "Extracted archive: $($archives[0].Name)"
+          $extract = Join-Path $env:RUNNER_TEMP 'pawn-mod'
+          New-Item -ItemType Directory -Path $extract -Force | Out-Null
+          Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $extract -Force
 
-          $sources = @(Get-ChildItem -LiteralPath $extractRoot -Filter 'oblomov.pwn' -File -Recurse |
-            Where-Object { $_.Directory.Name -eq 'gamemodes' })
-          if ($sources.Count -ne 1) {
-            throw "Expected exactly one gamemodes\oblomov.pwn in ZIP, found $($sources.Count)."
-          }
-          $source = $sources[0]
-          $projectRoot = $source.Directory.Parent.FullName
+          $sources = @(Get-ChildItem -LiteralPath $extract -Filter '*.pwn' -File -Recurse |
+            Where-Object { $_.Directory.Name -ieq 'gamemodes' })
+          if ($sources.Count -eq 0) { throw 'No .pwn source found inside a gamemodes directory.' }
+
+          $projectRoots = @($sources | ForEach-Object { $_.Directory.Parent.FullName } | Select-Object -Unique)
+          if ($projectRoots.Count -ne 1) { throw 'The ZIP contains Pawn gamemodes from multiple project roots; refusing an ambiguous package.' }
+          $projectRoot = $projectRoots[0]
+          $qawno = Join-Path $projectRoot 'qawno'
           $pawno = Join-Path $projectRoot 'pawno'
-          $amx = Join-Path $source.Directory.FullName 'oblomov.amx'
-          $log = Join-Path $workspace 'compile.log'
-          "Source: $($source.FullName)" | Set-Content -LiteralPath $log
+          $includeDirs = @(
+            (Join-Path $qawno 'include'),
+            (Join-Path $pawno 'include'),
+            (Join-Path $projectRoot 'include'),
+            (Join-Path $projectRoot 'include/port')
+          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique
+          if ($includeDirs.Count -eq 0) { throw 'No Pawn include directory found (qawno/include, pawno/include or include).' }
 
-          # The FTP root shown by the user contains the live gamemodes folder.
-          # Prefer its source copy: the ZIP copy has irreversible U+FFFD corruption.
-          if ($env:FTP_SERVER -and $env:FTP_USERNAME -and $env:FTP_PASSWORD) {
-            $ftpScript = @'
-          import ftplib, os, sys
-          host=os.environ["FTP_SERVER"].strip()
-          ftp=ftplib.FTP()
-          ftp.connect(host,21,timeout=30)
-          ftp.login(os.environ["FTP_USERNAME"],os.environ["FTP_PASSWORD"])
-          print("FTP login directory:",ftp.pwd())
-          ftp.cwd("gamemodes")
-          with open(sys.argv[1],"wb") as out:
-              ftp.retrbinary("RETR oblomov.pwn",out.write)
-          print("Downloaded live gamemodes/oblomov.pwn:",os.path.getsize(sys.argv[1]),"bytes")
-          ftp.quit()
-          '@
-                      $ftpScript | python - $source.FullName
-            if ($LASTEXITCODE -ne 0) { throw "Could not retrieve gamemodes/oblomov.pwn from FTP; refusing deployment." }
-            "SOURCE_ORIGIN=FTP gamemodes/oblomov.pwn" | Add-Content -LiteralPath $log
-          }
-          else {
-            throw "FTP credentials are required to retrieve the live PWN source before compiling."
-          }
+          $compilerZip = Join-Path $env:RUNNER_TEMP 'openmp-pawn-compiler.zip'
+          $compilerDir = Join-Path $env:RUNNER_TEMP 'openmp-pawn-compiler'
+          Invoke-WebRequest -Uri 'https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-windows.zip' -OutFile $compilerZip
+          Expand-Archive -LiteralPath $compilerZip -DestinationPath $compilerDir -Force
+          $pawncc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawncc.exe' -File -Recurse | Select-Object -First 1
+          $pawnc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawnc.dll' -File -Recurse | Select-Object -First 1
+          if (-not $pawncc -or -not $pawnc) { throw 'Official open.mp Pawn compiler package is incomplete.' }
+          Copy-Item $pawnc.FullName (Join-Path $pawncc.DirectoryName 'pawnc.dll') -Force
+          $env:PATH = "$($pawncc.DirectoryName);$env:PATH"
 
-          $sourceBytes = [IO.File]::ReadAllBytes($source.FullName)
-          $replacementCount = 0
-          for ($i = 0; $i -le $sourceBytes.Length - 3; $i++) {
-            if ($sourceBytes[$i] -eq 0xEF -and $sourceBytes[$i + 1] -eq 0xBF -and $sourceBytes[$i + 2] -eq 0xBD) {
-              $replacementCount++
-              $i += 2
+          $log = Join-Path $env:GITHUB_WORKSPACE 'compile.log'
+          foreach ($source in $sources) {
+            $output = [IO.Path]::ChangeExtension($source.FullName, '.amx')
+            $args = @($source.FullName, "-o$output")
+            foreach ($dir in $includeDirs) { $args += "-i$dir" }
+            $args += @('-d2','-O1')
+            Write-Host "Compiling $($source.FullName)"
+            & $pawncc.FullName @args 2>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -ne 0) { throw "Pawn compilation failed for $($source.Name)." }
+            if (-not (Test-Path -LiteralPath $output)) { throw "Compiler did not create $output" }
+            $bytes = [IO.File]::ReadAllBytes($output)
+            if ($bytes.Length -lt 8 -or [BitConverter]::ToUInt16($bytes, 4) -ne 0xF1E0) {
+              throw "AMX header validation failed for $output"
             }
+            Write-Host "AMX_OK $($source.BaseName) $($bytes.Length) bytes"
           }
 
-          if ($replacementCount -gt 0) {
-            "SOURCE_REPLACEMENT_SEQUENCES=$replacementCount" | Add-Content -LiteralPath $log
-            throw "FTP source also contains $replacementCount U+FFFD sequences. Refusing to compile damaged source or deploy the old AMX."
-          }
-          else {
-            $required = @(
-              (Join-Path $pawno 'pawncc.exe'),
-              (Join-Path $pawno 'pawnc.dll'),
-              (Join-Path $pawno 'libpawnc.dll'),
-              (Join-Path $pawno 'include'),
-              (Join-Path $projectRoot 'include')
-            )
-            $missing = @($required | Where-Object { -not (Test-Path -LiteralPath $_) })
-            if ($missing.Count -gt 0) {
-              throw "Pawn compiler project is incomplete. Missing: $($missing -join ', ')"
-            }
-
-            $compilerZip = Join-Path $env:RUNNER_TEMP 'pawnc-3.10.11-windows.zip'
-            $compilerDir = Join-Path $env:RUNNER_TEMP 'pawnc-3.10.11'
-            Invoke-WebRequest -Uri 'https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-windows.zip' -OutFile $compilerZip
-            Expand-Archive -LiteralPath $compilerZip -DestinationPath $compilerDir -Force
-            $newPawncc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawncc.exe' -File -Recurse | Select-Object -First 1
-            $newPawnc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawnc.dll' -File -Recurse | Select-Object -First 1
-            if (-not $newPawncc -or -not $newPawnc) {
-              throw 'Official open.mp compiler archive did not contain pawncc.exe and pawnc.dll.'
-            }
-            Copy-Item -LiteralPath $newPawncc.FullName -Destination (Join-Path $pawno 'pawncc.exe') -Force
-            Copy-Item -LiteralPath $newPawnc.FullName -Destination (Join-Path $pawno 'pawnc.dll') -Force
-            Set-Location -LiteralPath $pawno
-            $env:PATH = "$pawno;$env:PATH"
-            Write-Host 'Compiling clean source with open.mp Pawn Community Compiler 3.10.11.'
-            & '.\pawncc.exe' '..\gamemodes\oblomov.pwn' '-o..\gamemodes\oblomov.amx' '-i..\include' '-iinclude' '-S4096' '-O1' '-v2' '-d2' '-Z' '-;+' '-(+' 2>&1 |
-              Tee-Object -FilePath $log -Append
-            $compilerExitCode = $LASTEXITCODE
-            if ($compilerExitCode -ne 0) {
-              throw "pawncc.exe exited with code $compilerExitCode. See compile.log."
-            }
-            if (-not (Test-Path -LiteralPath $amx)) {
-              throw "Compiler returned success but oblomov.amx was not created."
-            }
-            $amxBytes = [IO.File]::ReadAllBytes($amx)
-            if ($amxBytes.Length -lt 8 -or [BitConverter]::ToUInt16($amxBytes, 4) -ne 0xF1E0) {
-              throw "Compiler output failed AMX header validation."
-            }
-            "BUILD_MODE=COMPILED_FROM_SOURCE" | Add-Content -LiteralPath $log
-            Write-Host "Source compilation successful: $amx"
-          }
-
-          $package = Join-Path $workspace 'LAIRD_MOD_ULTRA_oblomov'
+          $package = Join-Path $env:GITHUB_WORKSPACE 'compiled-mod'
           New-Item -ItemType Directory -Path $package -Force | Out-Null
           Get-ChildItem -LiteralPath $projectRoot -Force | Copy-Item -Destination $package -Recurse -Force
-          $packageAmx = Join-Path $package 'gamemodes\oblomov.amx'
-          if (-not (Test-Path -LiteralPath $packageAmx)) {
-            throw "Packaged mod is missing gamemodes\oblomov.amx: $packageAmx"
-          }
-          Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $workspace 'LAIRD_MOD_ULTRA_oblomov.zip') -Force
+          $amxFiles = @(Get-ChildItem -LiteralPath $package -Filter '*.amx' -File -Recurse)
+          if ($amxFiles.Count -lt $sources.Count) { throw 'The deployment package is missing one or more compiled AMX files.' }
+          Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $env:GITHUB_WORKSPACE 'compiled-mod.zip') -Force
+          "COMPILE_SUCCESS sources=$($sources.Count) amx=$($amxFiles.Count)" | Add-Content $log
 
-          "PACKAGED_AMX_BYTES=$((Get-Item -LiteralPath $amx).Length)" | Add-Content -LiteralPath $log
-          Write-Host "Created deployment ZIP: $workspace\LAIRD_MOD_ULTRA_oblomov.zip"
-
-      - name: Upload mod ZIP artifact
-        if: success()
+      - name: Upload compiled mod
         uses: actions/upload-artifact@v4
         with:
-          name: LAIRD_MOD_ULTRA_oblomov
-          path: LAIRD_MOD_ULTRA_oblomov.zip
+          name: compiled-pawn-mod
+          path: compiled-mod.zip
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload build log
+      - name: Upload compiler log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: laird-compile-log
+          name: pawn-compile-log
           path: compile.log
           if-no-files-found: warn
           retention-days: 14
 
   deploy:
-    name: Clean configured FTP mod folder and upload package
+    name: Replace contents of the configured FTP mod directory
     needs: compile
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Download mod ZIP artifact
+      - name: Download compiled package
         uses: actions/download-artifact@v4
         with:
-          name: LAIRD_MOD_ULTRA_oblomov
-          path: ./package
+          name: compiled-pawn-mod
+          path: ./artifact
 
-      - name: Extract deployment package
+      - name: Extract and validate package before FTP cleanup
         run: |
           set -euo pipefail
           mkdir -p ./mod
-          unzip -q ./package/LAIRD_MOD_ULTRA_oblomov.zip -d ./mod
-          test -n "$(find ./mod -type f -name 'oblomov.amx' -print -quit)"
-          echo "Verified packaged oblomov.amx."
+          unzip -q ./artifact/compiled-mod.zip -d ./mod
+          test -n "$(find ./mod -type f -name '*.amx' -print -quit)"
+          echo "PACKAGE_VALIDATED"
 
-      - name: Clean FTP destination and upload mod files
+      - name: Verify FTP target, clear its contents, and upload
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
@@ -193,75 +134,58 @@ jobs:
           host = os.environ.get("FTP_SERVER", "").strip()
           user = os.environ.get("FTP_USERNAME", "")
           password = os.environ.get("FTP_PASSWORD", "")
-          remote_root = os.environ.get("FTP_REMOTE_DIR", "").strip()
-          if not all((host, user, password)):
-              raise SystemExit("Missing FTP_SERVER / FTP_USERNAME / FTP_PASSWORD secrets.")
+          target = os.environ.get("FTP_REMOTE_DIR", "").strip()
+          if not all((host, user, password, target)):
+              raise SystemExit("FTP_SERVER, FTP_USERNAME, FTP_PASSWORD and FTP_REMOTE_DIR are all required. No FTP changes made.")
+          if not target.startswith("/") or target == "/" or ".." in PurePosixPath(target).parts:
+              raise SystemExit("FTP_REMOTE_DIR must be an explicit absolute mod-directory path, not account root. No FTP changes made.")
 
-          local_root = Path("mod").resolve()
           ftp = ftplib.FTP()
           ftp.connect(host, 21, timeout=30)
           ftp.login(user, password)
-          login_root = ftp.pwd()
-          print("FTP login successful. Login directory:", login_root)
-          # User explicitly authorized clearing the exact FTP root shown in the screenshot.
-          # Blank FTP_REMOTE_DIR therefore means this account's login directory.
-          if remote_root:
-              if not remote_root.startswith("/"):
-                  raise SystemExit("FTP_REMOTE_DIR must be an absolute path.")
-              ftp.cwd(remote_root)
+          login_dir = ftp.pwd()
+          ftp.cwd(target)
           base_dir = ftp.pwd()
-          top = {name for name, facts in ftp.mlsd() if facts.get("type") == "dir"}
-          expected = {"gamemodes", "include", "pawno", "plugins", "scriptfiles"}
-          if not expected.issubset(top):
-              raise SystemExit("FTP target does not match the confirmed mod root (missing expected mod folders); refusing cleanup.")
-          print("Verified authorized mod root:", base_dir, "with expected folders:", sorted(expected))
+          if base_dir == login_dir or base_dir == "/":
+              raise SystemExit("Configured FTP path resolves to the login/account root. Refusing cleanup.")
+          try:
+              entries = list(ftp.mlsd())
+          except Exception as exc:
+              raise SystemExit(f"FTP MLSD is unavailable; refusing cleanup: {exc}")
+          print("FTP_TARGET_VERIFIED", base_dir, "entries", len(entries))
 
-          def purge_current_directory():
-              try:
-                  entries = list(ftp.mlsd())
-              except Exception as exc:
-                  raise RuntimeError("FTP MLSD listing failed; refusing to delete anything without a verified listing.") from exc
-              for name, facts in entries:
-                  if name in (".", ".."):
-                      continue
+          def purge():
+              for name, facts in list(ftp.mlsd()):
+                  if name in (".", ".."): continue
                   kind = facts.get("type", "")
                   if kind == "dir":
                       ftp.cwd(name)
-                      purge_current_directory()
+                      purge()
                       ftp.cwd("..")
                       ftp.rmd(name)
-                      print(f"DELETED DIRECTORY: {name}")
                   elif kind == "file":
                       ftp.delete(name)
-                      print(f"DELETED FILE: {name}")
                   else:
-                      raise RuntimeError(f"Refusing to delete unknown FTP entry type: {name} ({kind})")
+                      raise RuntimeError(f"Unknown FTP entry type {kind!r} for {name!r}; aborting.")
 
-          def ensure_dir(path):
-              parts = [p for p in PurePosixPath(path).parts if p not in ("", ".", "/")]
-              for part in parts:
-                  try:
-                      ftp.mkd(part)
-                  except ftplib.error_perm:
-                      pass
-                  ftp.cwd(part)
+          purge()
+          print("FTP_TARGET_CLEARED")
 
-          print("Removing contents only inside the verified FTP mod folder...")
-          purge_current_directory()
-          print("FTP_DESTINATION_CLEAN: destination folder itself preserved.")
-
+          local = Path("mod").resolve()
           uploaded = 0
-          for file_path in sorted(p for p in local_root.rglob("*") if p.is_file()):
-              relative = file_path.relative_to(local_root)
+          for path in sorted(p for p in local.rglob("*") if p.is_file()):
+              rel = path.relative_to(local)
               ftp.cwd(base_dir)
-              if relative.parent.as_posix() != ".":
-                  ensure_dir(relative.parent.as_posix())
-              with file_path.open("rb") as stream:
-                  ftp.storbinary("STOR " + relative.name, stream)
+              for part in rel.parts[:-1]:
+                  try: ftp.mkd(part)
+                  except ftplib.error_perm: pass
+                  ftp.cwd(part)
+              with path.open("rb") as stream:
+                  ftp.storbinary("STOR " + rel.name, stream)
               uploaded += 1
-              print(f"UPLOADED: {relative.as_posix()} ({file_path.stat().st_size} bytes)")
+              print("UPLOADED", rel.as_posix(), path.stat().st_size)
           if uploaded == 0:
-              raise SystemExit("No files were uploaded.")
-          print(f"FTP_UPLOAD_SUCCESS: {uploaded} files uploaded.")
+              raise RuntimeError("Package contained no files.")
+          print("FTP_UPLOAD_SUCCESS", uploaded)
           ftp.quit()
           PY
