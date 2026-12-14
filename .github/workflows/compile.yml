@@ -4,7 +4,6 @@ on:
   push:
     paths:
       - 'mod-input/**'
-      - '.github/workflows/compile.yml'
   workflow_dispatch:
 
 permissions:
