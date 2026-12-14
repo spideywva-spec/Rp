@@ -1,4 +1,4 @@
-name: Compile SA-MP gamemode (Pawn)
+name: Compile and deploy SA-MP gamemode
 
 on:
   push:
@@ -23,9 +23,6 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $workspace = $env:GITHUB_WORKSPACE
           $candidates = @($workspace)
-
-          # The repository currently stores the game mode as a ZIP at its root.
-          # Extract archives into RUNNER_TEMP so no source files are changed in the checkout.
           $archives = @(Get-ChildItem -LiteralPath $workspace -Filter '*.zip' -File -Recurse)
           foreach ($archive in $archives) {
             $destination = Join-Path $env:RUNNER_TEMP ("laird-source-" + [guid]::NewGuid().ToString('N'))
@@ -33,7 +30,6 @@ jobs:
             Expand-Archive -LiteralPath $archive.FullName -DestinationPath $destination -Force
             $candidates += $destination
           }
-
           $projectRoot = $null
           foreach ($candidate in $candidates) {
             $sourceFiles = @(Get-ChildItem -LiteralPath $candidate -Filter 'laird.pwn' -File -Recurse)
@@ -54,45 +50,27 @@ jobs:
             }
             if ($projectRoot) { break }
           }
-
           if (-not $projectRoot) {
-            throw 'Could not find a project root containing gamemodes\laird.pwn, pawno\pawncc.exe, pawn DLLs, pawno\include, and include. Check the archive layout.'
+            throw 'Could not find the Pawn project root and compiler dependencies.'
           }
-
           "LAIRD_ROOT=$projectRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Detected Pawn project root: $projectRoot"
-          Write-Host "Source: $(Join-Path $projectRoot 'gamemodes\laird.pwn')"
-          Write-Host "Compiler: $(Join-Path $projectRoot 'pawno\pawncc.exe')"
 
       - name: Compile gamemode
-        id: compile
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
           $projectRoot = $env:LAIRD_ROOT
           $pawno = Join-Path $projectRoot 'pawno'
           $log = Join-Path $env:GITHUB_WORKSPACE 'compile.log'
-
           Set-Location -LiteralPath $pawno
           $env:PATH = "$pawno;$env:PATH"
-
-          Write-Host 'Running native repository pawncc.exe...'
           & '.\pawncc.exe' '..\gamemodes\laird.pwn' '-o..\gamemodes\oblomov.amx' '-i..\include' '-iinclude' '-S4096' '-O1' '-v2' '-d2' '-;+' '-(+' 2>&1 |
             Tee-Object -FilePath $log
-
           $compilerExitCode = $LASTEXITCODE
-          "COMPILER_EXIT_CODE=$compilerExitCode" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-          if ($compilerExitCode -ne 0) {
-            Write-Error "pawncc.exe exited with code $compilerExitCode"
-            exit $compilerExitCode
-          }
-
+          if ($compilerExitCode -ne 0) { exit $compilerExitCode }
           $amx = Join-Path $projectRoot 'gamemodes\oblomov.amx'
-          if (-not (Test-Path -LiteralPath $amx)) {
-            Write-Error "Compiler returned 0 but output AMX was not created: $amx"
-            exit 1
-          }
+          if (-not (Test-Path -LiteralPath $amx)) { throw "AMX output missing: $amx" }
           Write-Host "Compilation successful: $amx"
 
       - name: Count compiler errors and warnings
@@ -103,11 +81,7 @@ jobs:
           if (Test-Path -LiteralPath $log) {
             $errors = (Select-String -LiteralPath $log -Pattern '\b(error|fatal error)\b' -AllMatches -CaseSensitive:$false).Count
             $warnings = (Select-String -LiteralPath $log -Pattern '\bwarning\b' -AllMatches -CaseSensitive:$false).Count
-          } else {
-            $errors = 0
-            $warnings = 0
-            Write-Host 'compile.log was not created; source discovery or setup may have failed before compiler launch.'
-          }
+          } else { $errors = 0; $warnings = 0 }
           Write-Host "Compiler errors: $errors"
           Write-Host "Compiler warnings: $warnings"
 
@@ -128,3 +102,66 @@ jobs:
           path: ${{ env.LAIRD_ROOT }}/gamemodes/oblomov.amx
           if-no-files-found: error
           retention-days: 14
+
+  inspect-ftp:
+    name: Inspect FTP and locate gamemodes directory (read-only)
+    needs: compile
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download compiled AMX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: oblomov-amx
+          path: ./artifact
+
+      - name: Inspect FTP directories without changing files
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import ftplib, os
+          host = os.environ.get("FTP_SERVER", "")
+          user = os.environ.get("FTP_USERNAME", "")
+          password = os.environ.get("FTP_PASSWORD", "")
+          if not all((host, user, password)):
+              raise SystemExit("Missing FTP_SERVER / FTP_USERNAME / FTP_PASSWORD GitHub Actions secrets.")
+          ftp = ftplib.FTP()
+          ftp.connect(host, 21, timeout=25)
+          ftp.login(user, password)
+          print("FTP login successful.")
+          print("Remote starting directory:", ftp.pwd())
+          matches = []
+          visited = set()
+          def walk(path, depth=0):
+              if depth > 5 or path in visited:
+                  return
+              visited.add(path)
+              try:
+                  entries = list(ftp.mlsd(path))
+              except Exception:
+                  return
+              for name, facts in entries:
+                  if name in (".", ".."):
+                      continue
+                  full = path.rstrip("/") + "/" + name if path != "/" else "/" + name
+                  kind = facts.get("type", "")
+                  if kind == "dir":
+                      if name.lower() in ("gamemodes", "gamemode", "modes", "scriptfiles"):
+                          matches.append(full)
+                      walk(full, depth + 1)
+          walk(ftp.pwd())
+          for path in matches:
+              print("DIRECTORY_CANDIDATE:", path)
+              try:
+                  print("CONTENTS:", ftp.nlst(path)[:100])
+              except Exception as exc:
+                  print("Could not list candidate:", repr(exc))
+          if not matches:
+              print("No directory named gamemodes/gamemode/modes/scriptfiles found within depth 5.")
+              print("Top-level listing:", ftp.nlst()[:100])
+          print("READ_ONLY_INSPECTION_COMPLETE: no remote files were modified or deleted.")
+          ftp.quit()
+          PY
