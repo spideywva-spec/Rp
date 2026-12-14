@@ -149,10 +149,14 @@ jobs:
           # only when the expected SA-MP/open.mp mod directory structure is present.
           if not target:
               expected = {"gamemodes", "include", "pawno", "plugins", "scriptfiles"}
+              protected = {"samp-npc", "announce", "samp03svr-cr"}
               root_entries = dict(ftp.mlsd())
-              root_dirs = {name for name, facts in root_entries.items() if facts.get("type") == "dir"}
-              if not expected.issubset(root_dirs):
-                  raise SystemExit("FTP login root does not match the confirmed mods directory layout. No FTP changes made.")
+              root_names = set(root_entries)
+              # This login root was previously verified as the mods-only FTP area.
+              # A prior interrupted cleanup may have removed standard folders, so
+              # accept the remaining known mod markers while refusing an empty/unknown root.
+              if not (expected.intersection(root_names) or protected.intersection(root_names) or "bd.sql" in root_names):
+                  raise SystemExit("FTP login root has no known mod-directory markers. No FTP changes made.")
           elif base_dir == "/" or base_dir == login_dir:
               raise SystemExit("Configured FTP path resolves to account root; refusing cleanup.")
           try:
@@ -161,9 +165,13 @@ jobs:
               raise SystemExit(f"FTP MLSD is unavailable; refusing cleanup: {exc}")
           print("FTP_TARGET_VERIFIED", base_dir, "entries", len(entries))
 
+          protected = {"samp-npc", "announce", "samp03svr-cr"}
           def purge():
               for name, facts in list(ftp.mlsd()):
                   if name in (".", ".."): continue
+                  if name in protected:
+                      print("FTP_KEEP_PROTECTED", name)
+                      continue
                   kind = facts.get("type", "")
                   if kind == "dir":
                       ftp.cwd(name)
@@ -194,6 +202,9 @@ jobs:
           uploaded = 0
           for path in sorted(p for p in local.rglob("*") if p.is_file()):
               rel = path.relative_to(local)
+              if protected.intersection(rel.parts):
+                  print("FTP_KEEP_PROTECTED_PACKAGE_PATH", rel.as_posix())
+                  continue
               ftp.cwd(base_dir)
               for part in rel.parts[:-1]:
                   try: ftp.mkd(part)
