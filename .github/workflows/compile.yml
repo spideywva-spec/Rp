@@ -5,6 +5,7 @@ on:
     paths:
       - 'mod-input/**'
       - 'mod-input/trigger.txt'
+      - '.github/workflows/compile.yml'
   workflow_dispatch:
 
 permissions:
