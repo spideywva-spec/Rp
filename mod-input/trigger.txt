@@ -1,0 +1,1 @@
+Trigger compilation of the BLUE RUSSIA.zip archive stored at repository root.
