@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'mod-input/**'
+      - 'mod-input/trigger.txt'
   workflow_dispatch:
 
 permissions:
@@ -38,13 +39,33 @@ jobs:
           New-Item -ItemType Directory -Path $extract -Force | Out-Null
           Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $extract -Force
 
-          $sources = @(Get-ChildItem -LiteralPath $extract -Filter '*.pwn' -File -Recurse |
+          $allSources = @(Get-ChildItem -LiteralPath $extract -Filter '*.pwn' -File -Recurse |
             Where-Object { $_.Directory.Name -ieq 'gamemodes' })
-          if ($sources.Count -eq 0) { throw 'No .pwn source found inside a gamemodes directory.' }
+          if ($allSources.Count -eq 0) { throw 'No .pwn source found inside a gamemodes directory.' }
 
-          $projectRoots = @($sources | ForEach-Object { $_.Directory.Parent.FullName } | Select-Object -Unique)
-          if ($projectRoots.Count -ne 1) { throw 'The ZIP contains Pawn gamemodes from multiple project roots; refusing an ambiguous package.' }
-          $projectRoot = $projectRoots[0]
+          $projectRoots = @($allSources | ForEach-Object { $_.Directory.Parent.FullName } | Select-Object -Unique)
+          # Prefer the actual BLUE RUSSIA project root when archives contain nested backups or examples.
+          $preferredRoots = @($projectRoots | Where-Object {
+            (Test-Path -LiteralPath (Join-Path $_ 'qawno/include/open.mp.inc')) -and
+            (Test-Path -LiteralPath (Join-Path $_ 'gamemodes/blue_russia.pwn'))
+          })
+          if ($preferredRoots.Count -eq 1) {
+            $projectRoot = $preferredRoots[0]
+          } elseif ($projectRoots.Count -eq 1) {
+            $projectRoot = $projectRoots[0]
+          } else {
+            $shallowest = @($projectRoots | Sort-Object { ($_ -replace [regex]::Escape($extract), '').Split([IO.Path]::DirectorySeparatorChar, [StringSplitOptions]::RemoveEmptyEntries).Count })
+            if ($shallowest.Count -gt 1) {
+              $depths = @($shallowest | ForEach-Object { ($_ -replace [regex]::Escape($extract), '').Split([IO.Path]::DirectorySeparatorChar, [StringSplitOptions]::RemoveEmptyEntries).Count } | Select-Object -Unique)
+              if ($depths.Count -gt 1) { $projectRoot = $shallowest[0] }
+              else { throw "Multiple equally deep Pawn project roots found: $($projectRoots -join '; ')" }
+            } else { throw 'Could not determine a Pawn project root.' }
+          }
+          $sources = @($allSources | Where-Object { $_.Directory.Parent.FullName -eq $projectRoot })
+          if ($sources.Count -eq 0) { throw "No gamemode sources found in selected project root: $projectRoot" }
+          Write-Host "Selected project root: $projectRoot"
+          Write-Host "Selected Pawn sources: $($sources.Name -join ', ')"
+
           $qawno = Join-Path $projectRoot 'qawno'
           $pawno = Join-Path $projectRoot 'pawno'
           $includeDirs = @(
