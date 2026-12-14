@@ -138,6 +138,9 @@ jobs:
           ftp = ftplib.FTP()
           ftp.connect(host, 21, timeout=30)
           ftp.login(user, password)
+          # Large mod archives can contain files that take longer than the default 30s.
+          ftp.timeout = 300
+          ftp.set_pasv(True)
           login_dir = ftp.pwd()
           if target:
               ftp.cwd(target)
@@ -197,7 +200,7 @@ jobs:
                   except ftplib.error_perm: pass
                   ftp.cwd(part)
               with path.open("rb") as stream:
-                  ftp.storbinary("STOR " + rel.name, stream)
+                  ftp.storbinary("STOR " + rel.name, stream, blocksize=64 * 1024)
               uploaded += 1
               print("UPLOADED", rel.as_posix(), path.stat().st_size)
           if uploaded == 0:
