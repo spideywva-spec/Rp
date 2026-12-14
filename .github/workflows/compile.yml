@@ -76,7 +76,7 @@ jobs:
           $pawncc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawncc.exe' -File -Recurse | Select-Object -First 1
           $pawnc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawnc.dll' -File -Recurse | Select-Object -First 1
           if (-not $pawncc -or -not $pawnc) { throw 'Official open.mp Pawn compiler package is incomplete.' }
-          Copy-Item $pawnc.FullName (Join-Path $pawncc.DirectoryName 'pawnc.dll') -Force
+          if ([IO.Path]::GetFullPath($pawnc.FullName) -ne [IO.Path]::GetFullPath((Join-Path $pawncc.DirectoryName 'pawnc.dll'))) { Copy-Item $pawnc.FullName (Join-Path $pawncc.DirectoryName 'pawnc.dll') -Force }
           $env:PATH = "$($pawncc.DirectoryName);$env:PATH"
 
           $log = Join-Path $env:GITHUB_WORKSPACE 'compile.log'
