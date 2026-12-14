@@ -21,9 +21,17 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $archives = @(Get-ChildItem -LiteralPath "$env:GITHUB_WORKSPACE/mod-input" -Filter '*.zip' -File -ErrorAction SilentlyContinue)
+          $inputDir = Join-Path $env:GITHUB_WORKSPACE 'mod-input'
+          $archives = @()
+          if (Test-Path -LiteralPath $inputDir) {
+            $archives = @(Get-ChildItem -LiteralPath $inputDir -Filter '*.zip' -File -ErrorAction SilentlyContinue)
+          }
+          if ($archives.Count -eq 0) {
+            $rootArchive = Join-Path $env:GITHUB_WORKSPACE 'BLUE RUSSIA.zip'
+            if (Test-Path -LiteralPath $rootArchive) { $archives = @(Get-Item -LiteralPath $rootArchive) }
+          }
           if ($archives.Count -ne 1) {
-            throw "Put exactly one mod ZIP in mod-input/. Found: $($archives.Count)"
+            throw "Expected exactly one mod ZIP in mod-input/ or BLUE RUSSIA.zip at repository root. Found: $($archives.Count)"
           }
 
           $extract = Join-Path $env:RUNNER_TEMP 'pawn-mod'
