@@ -1,0 +1,130 @@
+name: Compile SA-MP gamemode (Pawn)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile laird.pwn
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Locate and extract Pawn project
+        id: locate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workspace = $env:GITHUB_WORKSPACE
+          $candidates = @($workspace)
+
+          # The repository currently stores the game mode as a ZIP at its root.
+          # Extract archives into RUNNER_TEMP so no source files are changed in the checkout.
+          $archives = @(Get-ChildItem -LiteralPath $workspace -Filter '*.zip' -File -Recurse)
+          foreach ($archive in $archives) {
+            $destination = Join-Path $env:RUNNER_TEMP ("laird-source-" + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $destination -Force | Out-Null
+            Expand-Archive -LiteralPath $archive.FullName -DestinationPath $destination -Force
+            $candidates += $destination
+          }
+
+          $projectRoot = $null
+          foreach ($candidate in $candidates) {
+            $sourceFiles = @(Get-ChildItem -LiteralPath $candidate -Filter 'laird.pwn' -File -Recurse)
+            foreach ($source in $sourceFiles) {
+              if ($source.Directory.Name -ne 'gamemodes') { continue }
+              $root = $source.Directory.Parent.FullName
+              $required = @(
+                (Join-Path $root 'pawno\pawncc.exe'),
+                (Join-Path $root 'pawno\pawnc.dll'),
+                (Join-Path $root 'pawno\libpawnc.dll'),
+                (Join-Path $root 'pawno\include'),
+                (Join-Path $root 'include')
+              )
+              if (($required | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0) {
+                $projectRoot = $root
+                break
+              }
+            }
+            if ($projectRoot) { break }
+          }
+
+          if (-not $projectRoot) {
+            throw 'Could not find a project root containing gamemodes\laird.pwn, pawno\pawncc.exe, pawn DLLs, pawno\include, and include. Check the archive layout.'
+          }
+
+          "LAIRD_ROOT=$projectRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Detected Pawn project root: $projectRoot"
+          Write-Host "Source: $(Join-Path $projectRoot 'gamemodes\laird.pwn')"
+          Write-Host "Compiler: $(Join-Path $projectRoot 'pawno\pawncc.exe')"
+
+      - name: Compile gamemode
+        id: compile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $projectRoot = $env:LAIRD_ROOT
+          $pawno = Join-Path $projectRoot 'pawno'
+          $log = Join-Path $env:GITHUB_WORKSPACE 'compile.log'
+
+          Set-Location -LiteralPath $pawno
+          $env:PATH = "$pawno;$env:PATH"
+
+          Write-Host 'Running native repository pawncc.exe...'
+          & '.\pawncc.exe' '..\gamemodes\laird.pwn' '-o..\gamemodes\oblomov.amx' '-i..\include' '-iinclude' '-S4096' '-O1' '-v2' '-d2' '-;+' '-(+ ' 2>&1 |
+            Tee-Object -FilePath $log
+
+          $compilerExitCode = $LASTEXITCODE
+          "COMPILER_EXIT_CODE=$compilerExitCode" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+          if ($compilerExitCode -ne 0) {
+            Write-Error "pawncc.exe exited with code $compilerExitCode"
+            exit $compilerExitCode
+          }
+
+          $amx = Join-Path $projectRoot 'gamemodes\oblomov.amx'
+          if (-not (Test-Path -LiteralPath $amx)) {
+            Write-Error "Compiler returned 0 but output AMX was not created: $amx"
+            exit 1
+          }
+          Write-Host "Compilation successful: $amx"
+
+      - name: Count compiler errors and warnings
+        if: always()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:GITHUB_WORKSPACE 'compile.log'
+          if (Test-Path -LiteralPath $log) {
+            $errors = (Select-String -LiteralPath $log -Pattern '\b(error|fatal error)\b' -AllMatches -CaseSensitive:$false).Count
+            $warnings = (Select-String -LiteralPath $log -Pattern '\bwarning\b' -AllMatches -CaseSensitive:$false).Count
+          } else {
+            $errors = 0
+            $warnings = 0
+            Write-Host 'compile.log was not created; source discovery or setup may have failed before compiler launch.'
+          }
+          Write-Host "Compiler errors: $errors"
+          Write-Host "Compiler warnings: $warnings"
+
+      - name: Upload compile log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laird-compile-log
+          path: compile.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload compiled AMX
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oblomov-amx
+          path: ${{ env.LAIRD_ROOT }}/gamemodes/oblomov.amx
+          if-no-files-found: error
+          retention-days: 14
