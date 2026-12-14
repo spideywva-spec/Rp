@@ -132,7 +132,7 @@ ftp.quit()
           $package = Join-Path $workspace 'LAIRD_MOD_ULTRA_oblomov'
           New-Item -ItemType Directory -Path $package -Force | Out-Null
           Get-ChildItem -LiteralPath $projectRoot -Force | Copy-Item -Destination $package -Recurse -Force
-          $packageAmx = Join-Path $package ([IO.Path]::GetRelativePath($extractRoot, $amx))
+          $packageAmx = Join-Path $package 'gamemodes\oblomov.amx'
           if (-not (Test-Path -LiteralPath $packageAmx)) {
             throw "Packaged mod is missing gamemodes\oblomov.amx: $packageAmx"
           }
