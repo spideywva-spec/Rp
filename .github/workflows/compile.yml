@@ -28,12 +28,17 @@ jobs:
             $archives = @(Get-ChildItem -LiteralPath $inputDir -Filter '*.zip' -File -ErrorAction SilentlyContinue)
           }
           if ($archives.Count -eq 0) {
-            $rootArchive = Join-Path $env:GITHUB_WORKSPACE 'BLUE RUSSIA.zip'
-            if (Test-Path -LiteralPath $rootArchive) { $archives = @(Get-Item -LiteralPath $rootArchive) }
+            $lairdArchive = Get-ChildItem -LiteralPath $env:GITHUB_WORKSPACE -Filter 'LAIRD MOD*.zip' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($lairdArchive) { $archives = @($lairdArchive) }
+          }
+          if ($archives.Count -eq 0) {
+            $blueArchive = Join-Path $env:GITHUB_WORKSPACE 'BLUE RUSSIA.zip'
+            if (Test-Path -LiteralPath $blueArchive) { $archives = @(Get-Item -LiteralPath $blueArchive) }
           }
           if ($archives.Count -ne 1) {
-            throw "Expected exactly one mod ZIP in mod-input/ or BLUE RUSSIA.zip at repository root. Found: $($archives.Count)"
+            throw "Expected one mod ZIP in mod-input/, LAIRD MOD*.zip, or BLUE RUSSIA.zip. Found: $($archives.Count)"
           }
+          Write-Host "Selected archive: $($archives[0].Name)"
 
           $extract = Join-Path $env:RUNNER_TEMP 'pawn-mod'
           New-Item -ItemType Directory -Path $extract -Force | Out-Null
@@ -43,25 +48,13 @@ jobs:
             Where-Object { $_.Directory.Name -ieq 'gamemodes' })
           if ($allSources.Count -eq 0) { throw 'No .pwn source found inside a gamemodes directory.' }
 
-          $projectRoots = @($allSources | ForEach-Object { $_.Directory.Parent.FullName } | Select-Object -Unique)
-          # Prefer the actual BLUE RUSSIA project root when archives contain nested backups or examples.
-          $preferredRoots = @($projectRoots | Where-Object {
-            (Test-Path -LiteralPath (Join-Path $_ 'qawno/include/open.mp.inc')) -and
-            (Test-Path -LiteralPath (Join-Path $_ 'gamemodes/blue_russia.pwn'))
-          })
-          if ($preferredRoots.Count -eq 1) {
-            $projectRoot = $preferredRoots[0]
-          } elseif ($projectRoots.Count -eq 1) {
-            $projectRoot = $projectRoots[0]
-          } else {
-            $shallowest = @($projectRoots | Sort-Object { ($_ -replace [regex]::Escape($extract), '').Split([IO.Path]::DirectorySeparatorChar, [StringSplitOptions]::RemoveEmptyEntries).Count })
-            if ($shallowest.Count -gt 1) {
-              $depths = @($shallowest | ForEach-Object { ($_ -replace [regex]::Escape($extract), '').Split([IO.Path]::DirectorySeparatorChar, [StringSplitOptions]::RemoveEmptyEntries).Count } | Select-Object -Unique)
-              if ($depths.Count -gt 1) { $projectRoot = $shallowest[0] }
-              else { throw "Multiple equally deep Pawn project roots found: $($projectRoots -join '; ')" }
-            } else { throw 'Could not determine a Pawn project root.' }
-          }
-          $sources = @($allSources | Where-Object { $_.Directory.Parent.FullName -eq $projectRoot })
+          $mainSource = @($allSources | Where-Object { $_.Name -ieq 'oblomov.pwn' } | Select-Object -First 1)
+          if ($mainSource.Count -eq 0) { $mainSource = @($allSources | Where-Object { $_.Name -ieq 'laird.pwn' } | Select-Object -First 1) }
+          if ($mainSource.Count -eq 0) { $mainSource = @($allSources | Select-Object -First 1) }
+          $projectRoot = $mainSource[0].Directory.Parent.FullName
+          $sources = @($mainSource)
+          Write-Host "Primary gamemode: $($sources[0].Name)"
+          Write-Host "Project root: $projectRoot"
           if ($sources.Count -eq 0) { throw "No gamemode sources found in selected project root: $projectRoot" }
           Write-Host "Selected project root: $projectRoot"
           Write-Host "Selected Pawn sources: $($sources.Name -join ', ')"
@@ -163,19 +156,28 @@ jobs:
           user = os.environ.get("FTP_USERNAME", "")
           password = os.environ.get("FTP_PASSWORD", "")
           target = os.environ.get("FTP_REMOTE_DIR", "").strip()
-          if not all((host, user, password, target)):
-              raise SystemExit("FTP_SERVER, FTP_USERNAME, FTP_PASSWORD and FTP_REMOTE_DIR are all required. No FTP changes made.")
-          if not target.startswith("/") or target == "/" or ".." in PurePosixPath(target).parts:
-              raise SystemExit("FTP_REMOTE_DIR must be an explicit absolute mod-directory path, not account root. No FTP changes made.")
+          if not all((host, user, password)):
+              raise SystemExit("FTP_SERVER, FTP_USERNAME and FTP_PASSWORD are required. No FTP changes made.")
+          if target and (not target.startswith("/") or target == "/" or ".." in PurePosixPath(target).parts):
+              raise SystemExit("FTP_REMOTE_DIR must be an explicit absolute path when provided.")
 
           ftp = ftplib.FTP()
           ftp.connect(host, 21, timeout=30)
           ftp.login(user, password)
           login_dir = ftp.pwd()
-          ftp.cwd(target)
+          if target:
+              ftp.cwd(target)
           base_dir = ftp.pwd()
-          if base_dir == login_dir or base_dir == "/":
-              raise SystemExit("Configured FTP path resolves to the login/account root. Refusing cleanup.")
+          # The host account is jailed to the mods-only FTP area. Permit its login root
+          # only when the expected SA-MP/open.mp mod directory structure is present.
+          if not target:
+              expected = {"gamemodes", "include", "pawno", "plugins", "scriptfiles"}
+              root_entries = dict(ftp.mlsd())
+              root_dirs = {name for name, facts in root_entries.items() if facts.get("type") == "dir"}
+              if not expected.issubset(root_dirs):
+                  raise SystemExit("FTP login root does not match the confirmed mods directory layout. No FTP changes made.")
+          elif base_dir == "/" or base_dir == login_dir:
+              raise SystemExit("Configured FTP path resolves to account root; refusing cleanup.")
           try:
               entries = list(ftp.mlsd())
           except Exception as exc:
