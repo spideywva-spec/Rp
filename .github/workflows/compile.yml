@@ -168,7 +168,19 @@ jobs:
                       ftp.cwd("..")
                       ftp.rmd(name)
                   elif kind == "file":
-                      ftp.delete(name)
+                      try:
+                          ftp.delete(name)
+                      except ftplib.error_perm as exc:
+                          # Some FTP servers misreport directories as files in MLSD.
+                          # Try entering it before treating it as a protected file.
+                          try:
+                              ftp.cwd(name)
+                              purge()
+                              ftp.cwd("..")
+                              ftp.rmd(name)
+                              print("FTP_DIRECTORY_REMOVED", name)
+                          except ftplib.error_perm:
+                              print("FTP_PROTECTED_SKIP", name, str(exc))
                   else:
                       raise RuntimeError(f"Unknown FTP entry type {kind!r} for {name!r}; aborting.")
 
