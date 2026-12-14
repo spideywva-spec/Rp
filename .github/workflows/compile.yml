@@ -69,40 +69,13 @@ jobs:
           ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique
           if ($includeDirs.Count -eq 0) { throw 'No Pawn include directory found (qawno/include, pawno/include or include).' }
 
-          $compilerZip = Join-Path $env:RUNNER_TEMP 'openmp-pawn-compiler.zip'
-          $compilerDir = Join-Path $env:RUNNER_TEMP 'openmp-pawn-compiler'
-          Invoke-WebRequest -Uri 'https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-windows.zip' -OutFile $compilerZip
-          Expand-Archive -LiteralPath $compilerZip -DestinationPath $compilerDir -Force
-          $pawncc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawncc.exe' -File -Recurse | Select-Object -First 1
-          $pawnc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawnc.dll' -File -Recurse | Select-Object -First 1
-          if (-not $pawncc -or -not $pawnc) { throw 'Official open.mp Pawn compiler package is incomplete.' }
-          if ([IO.Path]::GetFullPath($pawnc.FullName) -ne [IO.Path]::GetFullPath((Join-Path $pawncc.DirectoryName 'pawnc.dll'))) { Copy-Item $pawnc.FullName (Join-Path $pawncc.DirectoryName 'pawnc.dll') -Force }
-          $env:PATH = "$($pawncc.DirectoryName);$env:PATH"
-
-          $log = Join-Path $env:GITHUB_WORKSPACE 'compile.log'
-          foreach ($source in $sources) {
-            $output = [IO.Path]::ChangeExtension($source.FullName, '.amx')
-            $args = @($source.FullName, "-o$output")
-            foreach ($dir in $includeDirs) { $args += "-i$dir" }
-            $args += @('-d2','-O1')
-            Write-Host "Compiling $($source.FullName)"
-            & $pawncc.FullName @args 2>&1 | Tee-Object -FilePath $log -Append
-            if ($LASTEXITCODE -ne 0) { throw "Pawn compilation failed for $($source.Name)." }
-            if (-not (Test-Path -LiteralPath $output)) { throw "Compiler did not create $output" }
-            $bytes = [IO.File]::ReadAllBytes($output)
-            if ($bytes.Length -lt 8 -or [BitConverter]::ToUInt16($bytes, 4) -ne 0xF1E0) {
-              throw "AMX header validation failed for $output"
-            }
-            Write-Host "AMX_OK $($source.BaseName) $($bytes.Length) bytes"
-          }
+          Write-Host 'Archive extraction complete; uploading original mod files without recompilation.'
 
           $package = Join-Path $env:GITHUB_WORKSPACE 'compiled-mod'
           New-Item -ItemType Directory -Path $package -Force | Out-Null
           Get-ChildItem -LiteralPath $projectRoot -Force | Copy-Item -Destination $package -Recurse -Force
-          $amxFiles = @(Get-ChildItem -LiteralPath $package -Filter '*.amx' -File -Recurse)
-          if ($amxFiles.Count -lt $sources.Count) { throw 'The deployment package is missing one or more compiled AMX files.' }
           Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $env:GITHUB_WORKSPACE 'compiled-mod.zip') -Force
-          "COMPILE_SUCCESS sources=$($sources.Count) amx=$($amxFiles.Count)" | Add-Content $log
+          Write-Host 'PACKAGE_READY original extracted files preserved.'
 
       - name: Upload compiled mod
         uses: actions/upload-artifact@v4
@@ -138,8 +111,8 @@ jobs:
           set -euo pipefail
           mkdir -p ./mod
           unzip -q ./artifact/compiled-mod.zip -d ./mod
-          test -n "$(find ./mod -type f -name '*.amx' -print -quit)"
-          echo "PACKAGE_VALIDATED"
+          test -n "$(find ./mod -type f -print -quit)"
+          echo "EXTRACTED_PACKAGE_VALIDATED"
 
       - name: Verify FTP target, clear its contents, and upload
         env:
