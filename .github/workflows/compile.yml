@@ -1,4 +1,4 @@
-name: Compile and deploy SA-MP gamemode
+name: Compile and deploy LAIRD MOD ULTRA
 
 on:
   push:
@@ -10,82 +10,89 @@ permissions:
 
 jobs:
   compile:
-    name: Compile laird.pwn
+    name: Extract ZIP and compile oblomov.pwn
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Locate and extract Pawn project
-        id: locate
+      - name: Extract mod ZIP and compile oblomov.pwn
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $workspace = $env:GITHUB_WORKSPACE
-          $candidates = @($workspace)
-          $archives = @(Get-ChildItem -LiteralPath $workspace -Filter '*.zip' -File -Recurse)
-          foreach ($archive in $archives) {
-            $destination = Join-Path $env:RUNNER_TEMP ("laird-source-" + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $destination -Force | Out-Null
-            Expand-Archive -LiteralPath $archive.FullName -DestinationPath $destination -Force
-            $candidates += $destination
+          $archives = @(Get-ChildItem -LiteralPath $workspace -Filter '*.zip' -File -Recurse |
+            Where-Object { $_.Name -like 'LAIRD MOD ULTRA*' })
+          if ($archives.Count -ne 1) {
+            throw "Expected exactly one LAIRD MOD ULTRA ZIP, found $($archives.Count)."
           }
+
+          $extractRoot = Join-Path $env:RUNNER_TEMP 'laird-mod-extracted'
+          New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
+          Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $extractRoot -Force
+          Write-Host "Extracted archive: $($archives[0].Name)"
+
+          $sources = @(Get-ChildItem -LiteralPath $extractRoot -Filter 'oblomov.pwn' -File -Recurse)
+          if ($sources.Count -ne 1) {
+            throw "Expected exactly one oblomov.pwn in ZIP, found $($sources.Count)."
+          }
+          $source = $sources[0]
           $projectRoot = $null
-          foreach ($candidate in $candidates) {
-            $sourceFiles = @(Get-ChildItem -LiteralPath $candidate -Filter 'laird.pwn' -File -Recurse)
-            foreach ($source in $sourceFiles) {
-              if ($source.Directory.Name -ne 'gamemodes') { continue }
-              $root = $source.Directory.Parent.FullName
-              $required = @(
-                (Join-Path $root 'pawno\pawncc.exe'),
-                (Join-Path $root 'pawno\pawnc.dll'),
-                (Join-Path $root 'pawno\libpawnc.dll'),
-                (Join-Path $root 'pawno\include'),
-                (Join-Path $root 'include')
-              )
-              if (($required | Where-Object { -not (Test-Path -LiteralPath $_) }).Count -eq 0) {
-                $projectRoot = $root
-                break
-              }
+          $dir = $source.Directory
+          while ($dir) {
+            $compiler = Join-Path $dir.FullName 'pawno\pawncc.exe'
+            if (Test-Path -LiteralPath $compiler) {
+              $projectRoot = $dir.FullName
+              break
             }
-            if ($projectRoot) { break }
+            $dir = $dir.Parent
           }
           if (-not $projectRoot) {
-            throw 'Could not find the Pawn project root and compiler dependencies.'
+            throw 'Could not find pawno\pawncc.exe above oblomov.pwn in the extracted ZIP.'
           }
-          "LAIRD_ROOT=$projectRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Host "Detected Pawn project root: $projectRoot"
 
-      - name: Compile gamemode
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Continue'
-          $projectRoot = $env:LAIRD_ROOT
           $pawno = Join-Path $projectRoot 'pawno'
-          $log = Join-Path $env:GITHUB_WORKSPACE 'compile.log'
+          $includeCandidates = @(
+            (Join-Path $projectRoot 'include'),
+            (Join-Path $source.Directory.FullName '..\..\include')
+          ) | Where-Object { Test-Path -LiteralPath $_ }
+          $args = @($source.FullName, "-o$($source.Directory.FullName)\oblomov.amx")
+          foreach ($inc in $includeCandidates) { $args += "-i$inc" }
+          $args += @('-S4096','-O1','-v2','-d2','-;+','-(+')
+
           Set-Location -LiteralPath $pawno
           $env:PATH = "$pawno;$env:PATH"
-          & '.\pawncc.exe' '..\gamemodes\laird.pwn' '-o..\gamemodes\oblomov.amx' '-i..\include' '-iinclude' '-S4096' '-O1' '-v2' '-d2' '-;+' '-(+' 2>&1 |
-            Tee-Object -FilePath $log
-          $compilerExitCode = $LASTEXITCODE
-          if ($compilerExitCode -ne 0) { exit $compilerExitCode }
-          $amx = Join-Path $projectRoot 'gamemodes\oblomov.amx'
-          if (-not (Test-Path -LiteralPath $amx)) { throw "AMX output missing: $amx" }
-          Write-Host "Compilation successful: $amx"
+          & '.\pawncc.exe' @args 2>&1 | Tee-Object -FilePath (Join-Path $workspace 'compile.log')
+          if ($LASTEXITCODE -ne 0) { throw "pawncc failed with exit code $LASTEXITCODE" }
 
-      - name: Count compiler errors and warnings
-        if: always()
-        shell: pwsh
-        run: |
-          $log = Join-Path $env:GITHUB_WORKSPACE 'compile.log'
-          if (Test-Path -LiteralPath $log) {
-            $errors = (Select-String -LiteralPath $log -Pattern '\b(error|fatal error)\b' -AllMatches -CaseSensitive:$false).Count
-            $warnings = (Select-String -LiteralPath $log -Pattern '\bwarning\b' -AllMatches -CaseSensitive:$false).Count
-          } else { $errors = 0; $warnings = 0 }
-          Write-Host "Compiler errors: $errors"
-          Write-Host "Compiler warnings: $warnings"
+          $amx = Join-Path $source.Directory.FullName 'oblomov.amx'
+          if (-not (Test-Path -LiteralPath $amx)) { throw 'Compiler did not create oblomov.amx.' }
 
-      - name: Upload compile log
+          $package = Join-Path $workspace 'LAIRD_MOD_ULTRA_oblomov'
+          New-Item -ItemType Directory -Path $package -Force | Out-Null
+          Get-ChildItem -LiteralPath $extractRoot -Force | Copy-Item -Destination $package -Recurse -Force
+          $packageAmx = Join-Path $package ( [IO.Path]::GetRelativePath($extractRoot, $amx) )
+          if (-not (Test-Path -LiteralPath $packageAmx)) {
+            New-Item -ItemType Directory -Path (Split-Path $packageAmx) -Force | Out-Null
+            Copy-Item -LiteralPath $amx -Destination $packageAmx -Force
+          }
+          Compress-Archive -Path (Join-Path $package '*') -DestinationPath (Join-Path $workspace 'LAIRD_MOD_ULTRA_oblomov.zip') -Force
+
+          "MOD_PACKAGE=$workspace\LAIRD_MOD_ULTRA_oblomov.zip" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "EXTRACTED_MOD=$package" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Compiled: $amx"
+          Write-Host "Created deployment ZIP: $workspace\LAIRD_MOD_ULTRA_oblomov.zip"
+
+      - name: Upload compiled mod ZIP artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAIRD_MOD_ULTRA_oblomov
+          path: LAIRD_MOD_ULTRA_oblomov.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload compiler log
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -94,74 +101,79 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Upload compiled AMX
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: oblomov-amx
-          path: ${{ env.LAIRD_ROOT }}/gamemodes/oblomov.amx
-          if-no-files-found: error
-          retention-days: 14
-
-  inspect-ftp:
-    name: Inspect FTP and locate gamemodes directory (read-only)
+  deploy:
+    name: Upload extracted mod files and AMX to FTP
     needs: compile
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Download compiled AMX artifact
+      - name: Download compiled mod ZIP artifact
         uses: actions/download-artifact@v4
         with:
-          name: oblomov-amx
-          path: ./artifact
+          name: LAIRD_MOD_ULTRA_oblomov
+          path: ./package
 
-      - name: Inspect FTP directories without changing files
+      - name: Extract deployment package
+        run: |
+          set -euo pipefail
+          mkdir -p ./mod
+          unzip -q ./package/LAIRD_MOD_ULTRA_oblomov.zip -d ./mod
+          test -n "$(find ./mod -type f -name 'oblomov.amx' -print -quit)"
+          echo "Files prepared for FTP upload:"
+          find ./mod -type f | sort
+
+      - name: Upload every extracted mod file to FTP (no deletion)
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_REMOTE_DIR: ${{ secrets.FTP_REMOTE_DIR }}
         run: |
           python3 - <<'PY'
           import ftplib, os
+          from pathlib import Path, PurePosixPath
+
           host = os.environ.get("FTP_SERVER", "")
           user = os.environ.get("FTP_USERNAME", "")
           password = os.environ.get("FTP_PASSWORD", "")
+          remote_root = os.environ.get("FTP_REMOTE_DIR", "").strip()
           if not all((host, user, password)):
-              raise SystemExit("Missing FTP_SERVER / FTP_USERNAME / FTP_PASSWORD GitHub Actions secrets.")
+              raise SystemExit("Missing FTP_SERVER / FTP_USERNAME / FTP_PASSWORD secrets.")
+
+          local_root = Path("mod").resolve()
           ftp = ftplib.FTP()
-          ftp.connect(host, 21, timeout=25)
+          ftp.connect(host, 21, timeout=30)
           ftp.login(user, password)
-          print("FTP login successful.")
-          print("Remote starting directory:", ftp.pwd())
-          matches = []
-          visited = set()
-          def walk(path, depth=0):
-              if depth > 5 or path in visited:
-                  return
-              visited.add(path)
-              try:
-                  entries = list(ftp.mlsd(path))
-              except Exception:
-                  return
-              for name, facts in entries:
-                  if name in (".", ".."):
-                      continue
-                  full = path.rstrip("/") + "/" + name if path != "/" else "/" + name
-                  kind = facts.get("type", "")
-                  if kind == "dir":
-                      if name.lower() in ("gamemodes", "gamemode", "modes", "scriptfiles"):
-                          matches.append(full)
-                      walk(full, depth + 1)
-          walk(ftp.pwd())
-          for path in matches:
-              print("DIRECTORY_CANDIDATE:", path)
-              try:
-                  print("CONTENTS:", ftp.nlst(path)[:100])
-              except Exception as exc:
-                  print("Could not list candidate:", repr(exc))
-          if not matches:
-              print("No directory named gamemodes/gamemode/modes/scriptfiles found within depth 5.")
-              print("Top-level listing:", ftp.nlst()[:100])
-          print("READ_ONLY_INSPECTION_COMPLETE: no remote files were modified or deleted.")
+          print("FTP login successful. Login directory:", ftp.pwd())
+
+          if remote_root:
+              ftp.cwd(remote_root)
+          print("Upload destination:", ftp.pwd())
+
+          def ensure_dir(path):
+              parts = [p for p in PurePosixPath(path).parts if p not in ("", ".", "/")]
+              current = ""
+              for part in parts:
+                  current += "/" + part
+                  try:
+                      ftp.mkd(current)
+                  except ftplib.error_perm as exc:
+                      if not str(exc).startswith(("550", "521")):
+                          raise
+              ftp.cwd("/" + "/".join(parts) if parts else "/")
+
+          uploaded = 0
+          for file_path in sorted(p for p in local_root.rglob("*") if p.is_file()):
+              relative = file_path.relative_to(local_root)
+              parent = relative.parent.as_posix()
+              ftp.cwd(remote_root or "/")
+              if parent != ".":
+                  ensure_dir(parent)
+              with file_path.open("rb") as stream:
+                  ftp.storbinary("STOR " + relative.name, stream)
+              uploaded += 1
+              print(f"UPLOADED: {relative.as_posix()} ({file_path.stat().st_size} bytes)")
+
+          print(f"FTP_UPLOAD_SUCCESS: {uploaded} files uploaded. No remote files or folders were deleted.")
           ftp.quit()
           PY
