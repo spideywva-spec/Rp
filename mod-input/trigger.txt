@@ -1,1 +1,1 @@
-Trigger LAIRD Pawn compile/deploy after selecting the LAIRD archive and validating the jailed mods-only FTP root.
+Rerun LAIRD Pawn compile/deploy after compiler DLL self-copy fix.
