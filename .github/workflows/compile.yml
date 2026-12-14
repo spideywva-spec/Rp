@@ -52,19 +52,19 @@ jobs:
           # Prefer its source copy: the ZIP copy has irreversible U+FFFD corruption.
           if ($env:FTP_SERVER -and $env:FTP_USERNAME -and $env:FTP_PASSWORD) {
             $ftpScript = @'
-import ftplib, os, sys
-host=os.environ["FTP_SERVER"].strip()
-ftp=ftplib.FTP()
-ftp.connect(host,21,timeout=30)
-ftp.login(os.environ["FTP_USERNAME"],os.environ["FTP_PASSWORD"])
-print("FTP login directory:",ftp.pwd())
-ftp.cwd("gamemodes")
-with open(sys.argv[1],"wb") as out:
-    ftp.retrbinary("RETR oblomov.pwn",out.write)
-print("Downloaded live gamemodes/oblomov.pwn:",os.path.getsize(sys.argv[1]),"bytes")
-ftp.quit()
-'@
-            $ftpScript | python - $source.FullName
+          import ftplib, os, sys
+          host=os.environ["FTP_SERVER"].strip()
+          ftp=ftplib.FTP()
+          ftp.connect(host,21,timeout=30)
+          ftp.login(os.environ["FTP_USERNAME"],os.environ["FTP_PASSWORD"])
+          print("FTP login directory:",ftp.pwd())
+          ftp.cwd("gamemodes")
+          with open(sys.argv[1],"wb") as out:
+              ftp.retrbinary("RETR oblomov.pwn",out.write)
+          print("Downloaded live gamemodes/oblomov.pwn:",os.path.getsize(sys.argv[1]),"bytes")
+          ftp.quit()
+          '@
+                      $ftpScript | python - $source.FullName
             if ($LASTEXITCODE -ne 0) { throw "Could not retrieve gamemodes/oblomov.pwn from FTP; refusing deployment." }
             "SOURCE_ORIGIN=FTP gamemodes/oblomov.pwn" | Add-Content -LiteralPath $log
           }
