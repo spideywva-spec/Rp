@@ -1,1 +1,1 @@
-Trigger compilation of the BLUE RUSSIA.zip archive stored at repository root.
+Trigger Pawn mod compile after project-root detection fix.
