@@ -18,6 +18,10 @@ jobs:
 
       - name: Extract mod ZIP and build AMX
         shell: pwsh
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
           $workspace = $env:GITHUB_WORKSPACE
@@ -44,10 +48,30 @@ jobs:
           $log = Join-Path $workspace 'compile.log'
           "Source: $($source.FullName)" | Set-Content -LiteralPath $log
 
-          # The uploaded PWN currently contains literal UTF-8 replacement characters.
-          # Those bytes irreversibly replace the original Cyrillic, so do not compile
-          # corrupted text or silently enlarge Pawn arrays. Use the valid AMX shipped
-          # alongside the source as a clearly-labelled fallback.
+          # The FTP root shown by the user contains the live gamemodes folder.
+          # Prefer its source copy: the ZIP copy has irreversible U+FFFD corruption.
+          if ($env:FTP_SERVER -and $env:FTP_USERNAME -and $env:FTP_PASSWORD) {
+            $ftpScript = @'
+import ftplib, os, sys
+host=os.environ["FTP_SERVER"].strip()
+ftp=ftplib.FTP()
+ftp.connect(host,21,timeout=30)
+ftp.login(os.environ["FTP_USERNAME"],os.environ["FTP_PASSWORD"])
+print("FTP login directory:",ftp.pwd())
+ftp.cwd("gamemodes")
+with open(sys.argv[1],"wb") as out:
+    ftp.retrbinary("RETR oblomov.pwn",out.write)
+print("Downloaded live gamemodes/oblomov.pwn:",os.path.getsize(sys.argv[1]),"bytes")
+ftp.quit()
+'@
+            $ftpScript | python - $source.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Could not retrieve gamemodes/oblomov.pwn from FTP; refusing deployment." }
+            "SOURCE_ORIGIN=FTP gamemodes/oblomov.pwn" | Add-Content -LiteralPath $log
+          }
+          else {
+            throw "FTP credentials are required to retrieve the live PWN source before compiling."
+          }
+
           $sourceBytes = [IO.File]::ReadAllBytes($source.FullName)
           $replacementCount = 0
           for ($i = 0; $i -le $sourceBytes.Length - 3; $i++) {
@@ -58,23 +82,8 @@ jobs:
           }
 
           if ($replacementCount -gt 0) {
-            Write-Warning "Source contains $replacementCount irreversible U+FFFD replacement sequences. Source recompilation is unsafe."
-            "BUILD_MODE=PRECOMPILED_FALLBACK" | Add-Content -LiteralPath $log
             "SOURCE_REPLACEMENT_SEQUENCES=$replacementCount" | Add-Content -LiteralPath $log
-            if (-not (Test-Path -LiteralPath $amx)) {
-              throw "Corrupted PWN source and no precompiled gamemodes\oblomov.amx fallback exists."
-            }
-            $amxBytes = [IO.File]::ReadAllBytes($amx)
-            if ($amxBytes.Length -lt 8) {
-              throw "Precompiled AMX is too small to contain a valid header."
-            }
-            $amxMagic = [BitConverter]::ToUInt16($amxBytes, 4)
-            $amxHeaderSize = [BitConverter]::ToUInt32($amxBytes, 0)
-            if ($amxMagic -ne 0xF1E0 -or $amxHeaderSize -gt $amxBytes.Length) {
-              throw "Precompiled oblomov.amx failed AMX header validation."
-            }
-            "PRECOMPILED_AMX_VALID=true" | Add-Content -LiteralPath $log
-            Write-Host "Using archive-provided oblomov.amx ($($amxBytes.Length) bytes); no source compile was claimed."
+            throw "FTP source also contains $replacementCount U+FFFD sequences. Refusing to compile damaged source or deploy the old AMX."
           }
           else {
             $required = @(
@@ -122,7 +131,7 @@ jobs:
 
           $package = Join-Path $workspace 'LAIRD_MOD_ULTRA_oblomov'
           New-Item -ItemType Directory -Path $package -Force | Out-Null
-          Get-ChildItem -LiteralPath $extractRoot -Force | Copy-Item -Destination $package -Recurse -Force
+          Get-ChildItem -LiteralPath $projectRoot -Force | Copy-Item -Destination $package -Recurse -Force
           $packageAmx = Join-Path $package ([IO.Path]::GetRelativePath($extractRoot, $amx))
           if (-not (Test-Path -LiteralPath $packageAmx)) {
             throw "Packaged mod is missing gamemodes\oblomov.amx: $packageAmx"
@@ -187,8 +196,6 @@ jobs:
           remote_root = os.environ.get("FTP_REMOTE_DIR", "").strip()
           if not all((host, user, password)):
               raise SystemExit("Missing FTP_SERVER / FTP_USERNAME / FTP_PASSWORD secrets.")
-          if not remote_root or not remote_root.startswith("/") or remote_root == "/":
-              raise SystemExit("FTP_REMOTE_DIR must be an explicit absolute mod-folder path; refusing to clean the FTP account root.")
 
           local_root = Path("mod").resolve()
           ftp = ftplib.FTP()
@@ -196,11 +203,18 @@ jobs:
           ftp.login(user, password)
           login_root = ftp.pwd()
           print("FTP login successful. Login directory:", login_root)
-          ftp.cwd(remote_root)
+          # User explicitly authorized clearing the exact FTP root shown in the screenshot.
+          # Blank FTP_REMOTE_DIR therefore means this account's login directory.
+          if remote_root:
+              if not remote_root.startswith("/"):
+                  raise SystemExit("FTP_REMOTE_DIR must be an absolute path.")
+              ftp.cwd(remote_root)
           base_dir = ftp.pwd()
-          if base_dir.rstrip("/") == login_root.rstrip("/"):
-              raise SystemExit("Configured FTP destination resolves to the account root; refusing destructive cleanup.")
-          print("Verified FTP mod destination:", base_dir)
+          top = {name for name, facts in ftp.mlsd() if facts.get("type") == "dir"}
+          expected = {"gamemodes", "include", "pawno", "plugins", "scriptfiles"}
+          if not expected.issubset(top):
+              raise SystemExit("FTP target does not match the confirmed mod root (missing expected mod folders); refusing cleanup.")
+          print("Verified authorized mod root:", base_dir, "with expected folders:", sorted(expected))
 
           def purge_current_directory():
               try:
