@@ -1,1 +1,1 @@
-Trigger Pawn mod compile after project-root detection fix.
+Trigger LAIRD Pawn compile/deploy after selecting the LAIRD archive and validating the jailed mods-only FTP root.
