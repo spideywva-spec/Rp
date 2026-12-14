@@ -148,25 +148,23 @@ jobs:
 
           if remote_root:
               ftp.cwd(remote_root)
-          print("Upload destination:", ftp.pwd())
+          base_dir = ftp.pwd()
+          print("Upload destination:", base_dir)
 
           def ensure_dir(path):
               parts = [p for p in PurePosixPath(path).parts if p not in ("", ".", "/")]
-              current = ""
               for part in parts:
-                  current += "/" + part
                   try:
-                      ftp.mkd(current)
-                  except ftplib.error_perm as exc:
-                      if not str(exc).startswith(("550", "521")):
-                          raise
-              ftp.cwd("/" + "/".join(parts) if parts else "/")
+                      ftp.mkd(part)
+                  except ftplib.error_perm:
+                      pass
+                  ftp.cwd(part)
 
           uploaded = 0
           for file_path in sorted(p for p in local_root.rglob("*") if p.is_file()):
               relative = file_path.relative_to(local_root)
               parent = relative.parent.as_posix()
-              ftp.cwd(remote_root or "/")
+              ftp.cwd(base_dir)
               if parent != ".":
                   ensure_dir(parent)
               with file_path.open("rb") as stream:
