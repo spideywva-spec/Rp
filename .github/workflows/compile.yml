@@ -52,13 +52,28 @@ jobs:
             throw "Pawn compiler project is incomplete. Missing: $($missing -join ', ')"
           }
 
+          # Replace the bundled legacy compiler that crashes with 0xC0000409
+          # with the maintained open.mp Pawn Community Compiler.
+          $compilerZip = Join-Path $env:RUNNER_TEMP 'pawnc-3.10.11-windows.zip'
+          $compilerDir = Join-Path $env:RUNNER_TEMP 'pawnc-3.10.11'
+          Invoke-WebRequest -Uri 'https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-windows.zip' -OutFile $compilerZip
+          Expand-Archive -LiteralPath $compilerZip -DestinationPath $compilerDir -Force
+          $newPawncc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawncc.exe' -File -Recurse | Select-Object -First 1
+          $newPawnc = Get-ChildItem -LiteralPath $compilerDir -Filter 'pawnc.dll' -File -Recurse | Select-Object -First 1
+          if (-not $newPawncc -or -not $newPawnc) {
+            throw 'Official open.mp compiler archive did not contain pawncc.exe and pawnc.dll.'
+          }
+          Copy-Item -LiteralPath $newPawncc.FullName -Destination (Join-Path $pawno 'pawncc.exe') -Force
+          Copy-Item -LiteralPath $newPawnc.FullName -Destination (Join-Path $pawno 'pawnc.dll') -Force
+          Write-Host 'Using open.mp Pawn Community Compiler 3.10.11.'
+
           $log = Join-Path $workspace 'compile.log'
           "Starting Pawn compiler in $pawno" | Set-Content -LiteralPath $log
           Set-Location -LiteralPath $pawno
           $env:PATH = "$pawno;$env:PATH"
 
-          Write-Host 'Compiling with the same relative paths and compiler flags as the known working repository workflow.'
-          & '.\pawncc.exe' '..\gamemodes\oblomov.pwn' '-o..\gamemodes\oblomov.amx' '-i..\include' '-iinclude' '-S4096' '-O1' '-v2' '-d2' '-;+' '-(+' 2>&1 |
+          Write-Host 'Compiling with open.mp Pawn Community Compiler 3.10.11 and legacy compatibility mode.'
+          & '.\pawncc.exe' '..\gamemodes\oblomov.pwn' '-o..\gamemodes\oblomov.amx' '-i..\include' '-iinclude' '-S4096' '-O1' '-v2' '-d2' '-Z' '-;+' '-(+' 2>&1 |
             Tee-Object -FilePath $log -Append
           $compilerExitCode = $LASTEXITCODE
           if ($compilerExitCode -ne 0) {
