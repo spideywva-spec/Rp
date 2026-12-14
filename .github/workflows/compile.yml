@@ -122,7 +122,7 @@ jobs:
           echo "Files prepared for FTP upload:"
           find ./mod -type f | sort
 
-      - name: Upload every extracted mod file to FTP (no deletion)
+      - name: Clean FTP destination and upload every extracted mod file
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
@@ -151,6 +151,26 @@ jobs:
           base_dir = ftp.pwd()
           print("Upload destination:", base_dir)
 
+          def purge_current_directory():
+              # Delete everything inside the configured FTP destination, but never
+              # remove the destination directory itself or traverse above it.
+              entries = list(ftp.mlsd())
+              for name, facts in entries:
+                  if name in (".", ".."):
+                      continue
+                  kind = facts.get("type", "")
+                  if kind == "dir":
+                      ftp.cwd(name)
+                      purge_current_directory()
+                      ftp.cwd("..")
+                      ftp.rmd(name)
+                      print(f"DELETED DIRECTORY: {name}")
+                  elif kind in ("file", "OS.unix=slink"):
+                      ftp.delete(name)
+                      print(f"DELETED FILE: {name}")
+                  else:
+                      raise RuntimeError(f"Refusing to delete unknown FTP entry type: {name} ({kind})")
+
           def ensure_dir(path):
               parts = [p for p in PurePosixPath(path).parts if p not in ("", ".", "/")]
               for part in parts:
@@ -159,6 +179,10 @@ jobs:
                   except ftplib.error_perm:
                       pass
                   ftp.cwd(part)
+
+          print("Purging all existing contents inside the configured FTP destination...")
+          purge_current_directory()
+          print("FTP_DESTINATION_CLEAN: destination folder preserved; its contents removed.")
 
           uploaded = 0
           for file_path in sorted(p for p in local_root.rglob("*") if p.is_file()):
@@ -172,6 +196,6 @@ jobs:
               uploaded += 1
               print(f"UPLOADED: {relative.as_posix()} ({file_path.stat().st_size} bytes)")
 
-          print(f"FTP_UPLOAD_SUCCESS: {uploaded} files uploaded. No remote files or folders were deleted.")
+          print(f"FTP_UPLOAD_SUCCESS: {uploaded} files uploaded after cleaning the destination.")
           ftp.quit()
           PY
