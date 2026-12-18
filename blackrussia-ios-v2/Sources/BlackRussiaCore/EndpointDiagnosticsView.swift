@@ -32,13 +32,6 @@ private final class EndpointDiagnosticsModel: ObservableObject {
         }
     }
 
-    private func profileRow(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-        }
-    }
 }
 
 /// Drop-in SwiftUI diagnostics screen for a host iOS application.
@@ -86,6 +79,14 @@ public struct EndpointDiagnosticsView: View {
                 }
             }
             .navigationTitle("Black Russia")
+        }
+    }
+
+    private func profileRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
         }
     }
 }
