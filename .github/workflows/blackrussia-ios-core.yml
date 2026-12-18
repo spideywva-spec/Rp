@@ -1,4 +1,5 @@
 name: Black Russia iOS core tests
+# Validate the current package and bundled server-profile resource.
 
 on:
   push:
