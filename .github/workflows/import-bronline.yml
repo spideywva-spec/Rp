@@ -41,16 +41,21 @@ jobs:
           echo "Extracted files: $(find extracted -type f | wc -l)"
           du -sh extracted
 
-      - name: Check GitHub file size limit
+      - name: Separate oversized Assets.car
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p large-assets
+          find extracted -type f -name Assets.car -size +95M -print -exec cp --parents {} large-assets/ \\;
+          find extracted -type f -name Assets.car -size +95M -delete
           oversized="$(find extracted -type f -size +95M -printf '%s %p\\n' || true)"
           if [ -n "$oversized" ]; then
-            echo "::error::Files exceed the safe GitHub repository file limit:"
+            echo "::error::Other files exceed GitHub's safe file limit:"
             echo "$oversized"
             exit 1
           fi
+          echo "Files retained for Git commit: $(find extracted -type f | wc -l)"
+          echo "Large assets saved separately: $(find large-assets -type f | wc -l)"
 
       - name: Commit extracted files to repository branch
         shell: bash
