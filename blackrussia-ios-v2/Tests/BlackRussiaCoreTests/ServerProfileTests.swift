@@ -7,7 +7,7 @@ final class ServerProfileTests: XCTestCase {
         XCTAssertEqual(profile.profile, "custom")
         XCTAssertEqual(profile.port, 2789)
         XCTAssertEqual(profile.transport, .tcp)
-        XCTAssertEqual(profile.gameEndpoint, "\(profile.host):\(profile.port)")
+        XCTAssertEqual(profile.endpoint, "\(profile.host):\(profile.port)")
     }
 
     func testRejectsEndpointMismatch() {
@@ -17,7 +17,7 @@ final class ServerProfileTests: XCTestCase {
             host: "example.test",
             port: 2789,
             transport: .tcp,
-            gameEndpoint: "example.test:2790"
+            endpoint: "example.test:2790"
         )
         XCTAssertThrowsError(try profile.validate()) { error in
             guard let profileError = error as? ServerProfile.ProfileError,
@@ -35,7 +35,7 @@ final class ServerProfileTests: XCTestCase {
             port: 2789,
             transport: .tcp,
             apiBaseUrl: URL(string: "http://example.test"),
-            gameEndpoint: "example.test:2789"
+            endpoint: "example.test:2789"
         )
         XCTAssertThrowsError(try profile.validate())
     }
