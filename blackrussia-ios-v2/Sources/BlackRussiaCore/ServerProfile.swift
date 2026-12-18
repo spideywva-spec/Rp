@@ -42,7 +42,8 @@ public struct ServerProfile: Codable, Equatable, Sendable {
               !host.contains("/"), !host.contains(":") || host.hasPrefix("[")
         else { throw ProfileError.invalidHost }
         guard port > 0 else { throw ProfileError.invalidPort }
-        if let apiBaseUrl, apiBaseUrl.scheme?.lowercased() != "https" {
+        if let apiBaseUrl,
+           apiBaseUrl.scheme?.lowercased() != "https" || apiBaseUrl.host?.isEmpty != false {
             throw ProfileError.apiMustUseHTTPS
         }
         let expected = "\(host):\(port)"
