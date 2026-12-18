@@ -8,6 +8,7 @@ private final class EndpointDiagnosticsModel: ObservableObject {
     @Published var host = ""
     @Published var port = ""
     @Published var transport = ServerProfile.Transport.tcp
+    @Published var apiBaseURL = ""
 
     private let probe = EndpointProbe()
     private let store = ServerProfileStore()
@@ -30,11 +31,12 @@ private final class EndpointDiagnosticsModel: ObservableObject {
         let normalizedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
         let candidate = ServerProfile(
             profile: "custom",
-            label: "My Black Russia server",
+            label: "Black Russia API endpoint",
             host: normalizedHost,
             port: portValue,
             transport: transport,
-            gameEndpoint: "\(normalizedHost):\(portValue)"
+            apiBaseUrl: apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : URL(string: apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)),
+            endpoint: "\(normalizedHost):\(portValue)"
         )
         do {
             try store.save(candidate)
@@ -91,12 +93,16 @@ public struct EndpointDiagnosticsView: View {
     public var body: some View {
         NavigationView {
             Form {
-                Section("Custom game endpoint") {
+                Section("Server / API endpoint") {
                     TextField("Server host or IP", text: $model.host)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                     TextField("Port", text: $model.port)
+                    TextField("API base URL (HTTPS)", text: $model.apiBaseURL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
                         .keyboardType(.numberPad)
                     Picker("Transport", selection: $model.transport) {
                         Text("TCP").tag(ServerProfile.Transport.tcp)
