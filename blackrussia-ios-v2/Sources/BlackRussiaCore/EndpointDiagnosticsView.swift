@@ -29,13 +29,23 @@ private final class EndpointDiagnosticsModel: ObservableObject {
             return
         }
         let normalizedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let apiValue = apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let apiURL: URL?
+        if apiValue.isEmpty {
+            apiURL = nil
+        } else if let parsedURL = URL(string: apiValue) {
+            apiURL = parsedURL
+        } else {
+            status = "API base URL is malformed."
+            return
+        }
         let candidate = ServerProfile(
             profile: "custom",
             label: "Black Russia API endpoint",
             host: normalizedHost,
             port: portValue,
             transport: transport,
-            apiBaseUrl: apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : URL(string: apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)),
+            apiBaseUrl: apiURL,
             endpoint: "\(normalizedHost):\(portValue)"
         )
         do {
@@ -81,6 +91,7 @@ private final class EndpointDiagnosticsModel: ObservableObject {
         host = profile.host
         port = String(profile.port)
         transport = profile.transport
+        apiBaseURL = profile.apiBaseUrl?.absoluteString ?? ""
     }
 }
 
@@ -99,11 +110,11 @@ public struct EndpointDiagnosticsView: View {
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                     TextField("Port", text: $model.port)
+                        .keyboardType(.numberPad)
                     TextField("API base URL (HTTPS)", text: $model.apiBaseURL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                        .keyboardType(.numberPad)
                     Picker("Transport", selection: $model.transport) {
                         Text("TCP").tag(ServerProfile.Transport.tcp)
                         Text("UDP").tag(ServerProfile.Transport.udp)
