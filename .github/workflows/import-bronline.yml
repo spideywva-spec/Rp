@@ -71,6 +71,16 @@ jobs:
           git commit -m "Import Black Russia v1.107 extracted files"
           git push origin HEAD:dropbox-bronline-import
 
+      - name: Upload oversized Assets.car separately
+        uses: actions/upload-artifact@v4
+        if: always() && hashFiles('large-assets/**') != ''
+        with:
+          name: bronline-v1.107-large-assets
+          path: large-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Upload extracted archive as backup artifact
         uses: actions/upload-artifact@v4
         with:
