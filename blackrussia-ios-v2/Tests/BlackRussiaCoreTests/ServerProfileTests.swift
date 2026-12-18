@@ -5,7 +5,8 @@ final class ServerProfileTests: XCTestCase {
     func testBundledProfileLoadsAndValidates() throws {
         let profile = try ServerProfileLoader.bundled()
         XCTAssertEqual(profile.profile, "custom")
-        XCTAssertEqual(profile.port, 2789)
+        XCTAssertEqual(profile.port, 443)
+        XCTAssertEqual(profile.apiBaseUrl?.absoluteString, "https://api.blackrussia.online/client/")
         XCTAssertEqual(profile.transport, .tcp)
         XCTAssertEqual(profile.endpoint, "\(profile.host):\(profile.port)")
     }
