@@ -16,6 +16,10 @@ on:
       - ".github/workflows/blackrussia-ios-core.yml"
   workflow_dispatch:
 
+concurrency:
+  group: blackrussia-core-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
