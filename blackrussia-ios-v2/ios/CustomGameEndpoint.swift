@@ -22,8 +22,20 @@ struct CustomGameEndpoint: Codable, Equatable {
         apiBaseURL: nil
     )
 
+    /// Build the transport endpoint from a decoded JSON server profile.
+    init(profile: CustomServerProfile) throws {
+        try profile.validate()
+        self.host = profile.host
+        self.port = profile.port
+        self.transport = profile.transport
+        self.apiBaseURL = profile.apiBaseURL
+    }
+
     var nwEndpoint: NWEndpoint {
-        .hostPort(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!)
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else {
+            preconditionFailure("CustomGameEndpoint.port must be in 1...65535")
+        }
+        return .hostPort(host: NWEndpoint.Host(host), port: nwPort)
     }
 
     func makeConnection(queue: DispatchQueue = .main) -> NWConnection {
