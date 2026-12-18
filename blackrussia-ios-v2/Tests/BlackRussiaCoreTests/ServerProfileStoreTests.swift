@@ -15,7 +15,7 @@ final class ServerProfileStoreTests: XCTestCase {
             host: "127.0.0.1",
             port: 2789,
             transport: .tcp,
-            gameEndpoint: "127.0.0.1:2789",
+            endpoint: "127.0.0.1:2789",
             notes: "Unit test"
         )
 
@@ -35,7 +35,7 @@ final class ServerProfileStoreTests: XCTestCase {
             host: "127.0.0.1",
             port: 2789,
             transport: .tcp,
-            gameEndpoint: "127.0.0.1:2789"
+            endpoint: "127.0.0.1:2789"
         )
         try store.save(profile)
         store.clear()
@@ -54,7 +54,7 @@ final class ServerProfileStoreTests: XCTestCase {
             host: "127.0.0.1",
             port: 2789,
             transport: .tcp,
-            gameEndpoint: "127.0.0.1:9999"
+            endpoint: "127.0.0.1:9999"
         )
 
         XCTAssertThrowsError(try store.save(invalid))
