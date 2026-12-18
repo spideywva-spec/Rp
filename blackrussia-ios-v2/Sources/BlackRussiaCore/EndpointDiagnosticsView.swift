@@ -7,7 +7,7 @@ private final class EndpointDiagnosticsModel: ObservableObject {
     @Published private(set) var isChecking = false
     @Published var host = ""
     @Published var port = ""
-    @Published var transport = ServerProfile.Transport.tcp
+    @Published var transport = ServerProfile.Transport.udp
     @Published var apiBaseURL = ""
 
     private let probe = EndpointProbe()
@@ -41,7 +41,7 @@ private final class EndpointDiagnosticsModel: ObservableObject {
         }
         let candidate = ServerProfile(
             profile: "custom",
-            label: "Black Russia API endpoint",
+            label: "Black Russia game server",
             host: normalizedHost,
             port: portValue,
             transport: transport,
@@ -51,7 +51,7 @@ private final class EndpointDiagnosticsModel: ObservableObject {
         do {
             try store.save(candidate)
             profile = candidate
-            status = "Server profile saved."
+            status = "Server settings saved on this device."
         } catch {
             status = "Cannot save profile: \(error.localizedDescription)"
         }
@@ -79,7 +79,7 @@ private final class EndpointDiagnosticsModel: ObservableObject {
             switch result {
             case .success:
                 self.status = profile.transport == .udp
-                    ? "UDP endpoint configured. UDP readiness does not confirm a remote game server."
+                    ? "UDP probe completed. This does not confirm game login or protocol compatibility."
                     : profile.apiBaseUrl != nil
                         ? "TLS handshake succeeded with the API host. API authentication and game login are not verified."
                         : "TCP transport reachable. Game login is not verified."
@@ -97,7 +97,7 @@ private final class EndpointDiagnosticsModel: ObservableObject {
     }
 }
 
-/// Drop-in SwiftUI server configuration and diagnostics screen.
+/// SwiftUI screen for configuring the game server and the separate HTTP API.
 public struct EndpointDiagnosticsView: View {
     @StateObject private var model = EndpointDiagnosticsModel()
 
@@ -106,23 +106,26 @@ public struct EndpointDiagnosticsView: View {
     public var body: some View {
         NavigationView {
             Form {
-                Section("Server / API endpoint") {
-                    TextField("API / server host or IP", text: $model.host)
+                Section("Game server") {
+                    TextField("Game server IP / host", text: $model.host)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                    TextField("Port", text: $model.port)
+                    TextField("Game server port", text: $model.port)
                         .keyboardType(.numberPad)
+                    Picker("Transport", selection: $model.transport) {
+                        Text("UDP").tag(ServerProfile.Transport.udp)
+                        Text("TCP").tag(ServerProfile.Transport.tcp)
+                    }
+                    Button("Save server settings", action: model.save)
+                    Button("Restore GitHub defaults", role: .destructive, action: model.reset)
+                }
+
+                Section("Black Russia API (separate)") {
                     TextField("API base URL (HTTPS)", text: $model.apiBaseURL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                    Picker("Transport", selection: $model.transport) {
-                        Text("TCP").tag(ServerProfile.Transport.tcp)
-                        Text("UDP").tag(ServerProfile.Transport.udp)
-                    }
-                    Button("Save server settings", action: model.save)
-                    Button("Restore bundled settings", role: .destructive, action: model.reset)
                 }
 
                 Section("Connection diagnostics") {
@@ -143,7 +146,7 @@ public struct EndpointDiagnosticsView: View {
                 }
 
                 Section {
-                    Text("A transport check does not implement Black Russia authentication, server discovery, or the proprietary gameplay protocol. UDP readiness does not prove that a remote server is listening.")
+                    Text("The game server address comes from the bundled GitHub configuration. Device edits are stored locally and take priority until you restore GitHub defaults. A UDP probe does not prove that the game server accepts clients; authentication and the proprietary gameplay protocol are not implemented yet.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
