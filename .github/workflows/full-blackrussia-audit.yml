@@ -9,7 +9,6 @@ on:
       - ".github/scripts/full_blackrussia_audit.py"
       - ".github/workflows/full-blackrussia-audit.yml"
       - "extracted/com.blackhub.bronline_v1.107.0_und3fined/**"
-      - "blackrussia-ios-v2/**"
 
 permissions:
   contents: read
