@@ -12,7 +12,7 @@ public struct ServerProfile: Codable, Equatable, Sendable {
     public let port: UInt16
     public let transport: Transport
     public let apiBaseUrl: URL?
-    public let gameEndpoint: String
+    public let endpoint: String
     public let notes: String
 
     public init(
@@ -22,7 +22,7 @@ public struct ServerProfile: Codable, Equatable, Sendable {
         port: UInt16,
         transport: Transport,
         apiBaseUrl: URL? = nil,
-        gameEndpoint: String,
+        endpoint: String,
         notes: String = ""
     ) {
         self.profile = profile
@@ -31,7 +31,7 @@ public struct ServerProfile: Codable, Equatable, Sendable {
         self.port = port
         self.transport = transport
         self.apiBaseUrl = apiBaseUrl
-        self.gameEndpoint = gameEndpoint
+        self.endpoint = endpoint
         self.notes = notes
     }
 
@@ -46,8 +46,8 @@ public struct ServerProfile: Codable, Equatable, Sendable {
             throw ProfileError.apiMustUseHTTPS
         }
         let expected = "\(host):\(port)"
-        guard gameEndpoint == expected else {
-            throw ProfileError.endpointMismatch(expected: expected, actual: gameEndpoint)
+        guard endpoint == expected else {
+            throw ProfileError.endpointMismatch(expected: expected, actual: endpoint)
         }
     }
 
@@ -65,7 +65,7 @@ public struct ServerProfile: Codable, Equatable, Sendable {
             case .invalidPort: return "Server port must be between 1 and 65535"
             case .apiMustUseHTTPS: return "Custom API base URL must use HTTPS"
             case .endpointMismatch(let expected, let actual):
-                return "gameEndpoint must be \(expected), got \(actual)"
+                return "endpoint must be \(expected), got \(actual)"
             }
         }
     }
