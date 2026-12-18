@@ -6,15 +6,43 @@ on:
     paths:
       - ".github/workflows/inspect-ios-network.yml"
       - ".github/scripts/inspect_ios_network.py"
+      - "blackrussia-ios-v2/server-profile.json"
+      - "extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app/**"
+
+permissions:
+  contents: read
+
 jobs:
   inspect:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Extract network-related strings
+      - name: Install Mach-O analysis helper
+        run: python3 -m pip install --user lief
+      - name: Extract network-related strings and symbols
         run: python3 .github/scripts/inspect_ios_network.py
+      - name: Probe configured endpoint (diagnostic only)
+        run: |
+          python3 - <<'PY'
+          import json, socket
+          from pathlib import Path
+          cfg = json.loads(Path("blackrussia-ios-v2/server-profile.json").read_text())
+          host, port = cfg["host"], int(cfg["port"])
+          report = [f"Configured game endpoint: {host}:{port}", f"Transport in profile: {cfg.get('transport', 'tcp')}"]
+          try:
+              with socket.create_connection((host, port), timeout=5):
+                  report.append("TCP connect: ACCEPTED (protocol/login still unverified)")
+          except OSError as e:
+              report.append(f"TCP connect: FAILED: {type(e).__name__}: {e}")
+          Path("ios-network-inspection.txt").write_text(
+              Path("ios-network-inspection.txt").read_text() + "\\n\\n## Endpoint probe\\n" + "\\n".join(report),
+              encoding="utf-8")
+          print("\\n".join(report))
+          PY
       - name: Upload inspection report
         uses: actions/upload-artifact@v4
         with:
           name: ios-network-inspection
           path: ios-network-inspection.txt
+          if-no-files-found: error
