@@ -5,10 +5,11 @@ final class ServerProfileTests: XCTestCase {
     func testBundledProfileLoadsAndValidates() throws {
         let profile = try ServerProfileLoader.bundled()
         XCTAssertEqual(profile.profile, "custom")
-        XCTAssertEqual(profile.port, 443)
+        XCTAssertEqual(profile.host, "195.18.27.226")
+        XCTAssertEqual(profile.port, 2789)
+        XCTAssertEqual(profile.transport, .udp)
         XCTAssertEqual(profile.apiBaseUrl?.absoluteString, "https://api.blackrussia.online/client/")
-        XCTAssertEqual(profile.transport, .tcp)
-        XCTAssertEqual(profile.endpoint, "\(profile.host):\(profile.port)")
+        XCTAssertEqual(profile.endpoint, "195.18.27.226:2789")
     }
 
     func testRejectsEndpointMismatch() {
@@ -17,7 +18,7 @@ final class ServerProfileTests: XCTestCase {
             label: "Test",
             host: "example.test",
             port: 2789,
-            transport: .tcp,
+            transport: .udp,
             endpoint: "example.test:2790"
         )
         XCTAssertThrowsError(try profile.validate()) { error in
@@ -34,7 +35,7 @@ final class ServerProfileTests: XCTestCase {
             label: "Test",
             host: "example.test",
             port: 2789,
-            transport: .tcp,
+            transport: .udp,
             apiBaseUrl: URL(string: "http://example.test"),
             endpoint: "example.test:2789"
         )
