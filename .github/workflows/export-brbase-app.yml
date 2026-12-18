@@ -1,0 +1,31 @@
+name: Export BrBase.app ZIP
+on:
+  workflow_dispatch:
+  push:
+    branches: [blackrussia-ios-v2]
+    paths:
+      - "extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app/**"
+      - ".github/workflows/export-brbase-app.yml"
+jobs:
+  export:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: blackrussia-ios-v2
+          lfs: true
+      - name: Verify app bundle and create ZIP
+        run: |
+          set -euo pipefail
+          APP="extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app"
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" BrBase.app.zip
+          unzip -t BrBase.app.zip
+          shasum -a 256 BrBase.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BrBase-app-zip
+          path: BrBase.app.zip
+          if-no-files-found: error
+          retention-days: 30
