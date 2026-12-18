@@ -1,0 +1,54 @@
+name: Build Black Russia iOS reconstruction app
+
+on:
+  push:
+    branches: [blackrussia-ios-v2]
+    paths:
+      - "blackrussia-ios-v2/Package.swift"
+      - "blackrussia-ios-v2/Sources/**"
+      - "blackrussia-ios-v2/BlackRussiaApp/**"
+      - ".github/workflows/blackrussia-ios-app.yml"
+  pull_request:
+    paths:
+      - "blackrussia-ios-v2/Package.swift"
+      - "blackrussia-ios-v2/Sources/**"
+      - "blackrussia-ios-v2/BlackRussiaApp/**"
+      - ".github/workflows/blackrussia-ios-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: blackrussia-ios-v2
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --spec blackrussia-ios-v2/BlackRussiaApp/project.yml --project blackrussia-ios-v2/BlackRussiaApp
+      - name: Build iOS Simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project blackrussia-ios-v2/BlackRussiaApp/BlackRussia.xcodeproj \
+            -scheme BlackRussia \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/BlackRussiaDerivedData \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Package simulator app artifact
+        run: |
+          set -euo pipefail
+          APP="build/BlackRussiaDerivedData/Build/Products/Debug-iphonesimulator/BlackRussia.app"
+          test -d "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" BlackRussia-iOS-Simulator-App.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlackRussia-iOS-Simulator-App
+          path: BlackRussia-iOS-Simulator-App.zip
+          if-no-files-found: error
+          retention-days: 14
