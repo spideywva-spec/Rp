@@ -34,10 +34,19 @@ public final class EndpointProbe {
 
         let port = NWEndpoint.Port(rawValue: profile.port)!
         let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(profile.host), port: port)
-        let connection = NWConnection(
-            to: endpoint,
-            using: profile.transport == .tcp ? .tcp : .udp
-        )
+        let parameters: NWParameters
+        switch profile.transport {
+        case .tcp where profile.apiBaseUrl != nil:
+            parameters = NWParameters(
+                tls: NWProtocolTLS.Options(),
+                tcp: NWProtocolTCP.Options()
+            )
+        case .tcp:
+            parameters = .tcp
+        case .udp:
+            parameters = .udp
+        }
+        let connection = NWConnection(to: endpoint, using: parameters)
 
         lock.lock()
         completed = false
