@@ -1,0 +1,41 @@
+name: Import Black Russia archive from Dropbox
+
+on:
+  push:
+    branches:
+      - dropbox-bronline-import
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  download-extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Download archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p incoming extracted
+          curl --fail --location --retry 3 --retry-delay 5 \
+            'https://www.dropbox.com/scl/fi/23uqqagro8ik9wpbwn9u4/com.blackhub.bronline_v1.107.zip?rlkey=u59bnl9bu8md1tr0wyw1tpqo3&st=a830x600&dl=1' \
+            --output incoming/com.blackhub.bronline_v1.107.zip
+          echo "Downloaded bytes: $(stat -c%s incoming/com.blackhub.bronline_v1.107.zip)"
+          file incoming/com.blackhub.bronline_v1.107.zip
+          unzip -tq incoming/com.blackhub.bronline_v1.107.zip
+      - name: Extract archive
+        run: |
+          set -euo pipefail
+          unzip -q incoming/com.blackhub.bronline_v1.107.zip -d extracted
+          echo "Extracted files: $(find extracted -type f | wc -l)"
+          du -sh extracted
+      - name: Upload extracted archive as GitHub artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bronline-v1.107-extracted
+          path: extracted/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
