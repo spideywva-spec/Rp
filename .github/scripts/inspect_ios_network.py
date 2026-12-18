@@ -14,15 +14,15 @@ TARGETS = [
     ROOT / "Frameworks/blackrussia-client.framework/blackrussia-client",
     ROOT / "Frameworks/update-manager.framework/update-manager",
 ]
-URL_RE = re.compile(r"https?://[^\\s\\x00\"'<>]{4,}", re.I)
-DOMAIN_RE = re.compile(r"(?i)\\b(?:[a-z0-9-]+\\.)+(?:com|net|org|ru|team|io|app|gg|dev|online)\\b")
+URL_RE = re.compile(r"https?://[^\s\x00\"'<>]{4,}", re.I)
+DOMAIN_RE = re.compile(r"(?i)\b(?:[a-z0-9-]+\.)+(?:com|net|org|ru|team|io|app|gg|dev|online)\b")
 KEY_RE = re.compile(
     r"(?i)(https?://|wss?://|api|auth|login|token|server|endpoint|cdn|socket|"
     r"websocket|grpc|protobuf|blackhub|blackrussia|bronline|update|launcher|"
     r"gateway|session|matchmaking|connect)"
 )
-ASCII_RE = re.compile(rb"[\\x20-\\x7e]{5,}")
-UTF16_RE = re.compile(rb"(?:[\\x20-\\x7e]\\x00){5,}")
+ASCII_RE = re.compile(rb"[\x20-\x7e]{5,}")
+UTF16_RE = re.compile(rb"(?:[\x20-\x7e]\x00){5,}")
 
 def iter_strings(data):
     for pattern, encoding in ((ASCII_RE, "ascii"), (UTF16_RE, "utf-16le")):
@@ -53,15 +53,14 @@ for path in TARGETS:
     for offset, value in iter_strings(data):
         if not (KEY_RE.search(value) or URL_RE.search(value) or DOMAIN_RE.search(value)):
             continue
-        sanitized = []
         urls = URL_RE.findall(value)
         if urls:
-            sanitized.extend(sanitize_url(url) for url in urls)
+            items = [sanitize_url(url) for url in urls]
         elif DOMAIN_RE.search(value):
-            sanitized.append(value[:300])
+            items = [value[:300]]
         else:
-            sanitized.append(value[:240])
-        for item in sanitized:
+            items = [value[:240]]
+        for item in items:
             found.add((offset, item))
 
     if not found:
@@ -71,6 +70,6 @@ for path in TARGETS:
             report.append(f"0x{offset:08x}  {value}")
     report.append("")
 
-output = "\\n".join(report)
+output = "\n".join(report)
 Path("ios-network-inspection.txt").write_text(output, encoding="utf-8")
 print(output)
