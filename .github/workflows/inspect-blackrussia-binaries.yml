@@ -1,0 +1,29 @@
+name: Inspect Black Russia iOS binaries
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [blackrussia-ios-v2]
+    paths:
+      - 'extracted/com.blackhub.bronline_v1.107.0_und3fined/**'
+      - '.github/scripts/inspect_blackrussia_bundle.py'
+      - '.github/workflows/inspect-blackrussia-binaries.yml'
+
+jobs:
+  inspect:
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate extracted bundle
+        run: |
+          test -d "extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app"
+          test -f "extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app/Info.plist"
+      - name: Inspect Mach-O files, dependencies, symbols and strings
+        run: python3 .github/scripts/inspect_blackrussia_bundle.py
+      - name: Upload binary analysis report
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackRussia-iOS-Binary-Analysis
+          path: build/ios-reconstruction/
+          retention-days: 14
