@@ -5,7 +5,7 @@ This directory is a clean-room Swift foundation for an iOS client investigation.
 ## What is implemented
 
 - Swift Package manifest targeting iOS 15+.
-- Validated, Codable custom-server profile with HTTPS-only custom API URL validation.
+- Validated, Codable custom server/API profile with HTTPS-only custom API URL validation.
 - Bundled server-profile.json resource.
 - Network.framework TCP/UDP reachability probe.
 - Drop-in SwiftUI EndpointDiagnosticsView for a host iOS app.
