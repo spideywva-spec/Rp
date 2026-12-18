@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - dropbox-bronline-import
+    paths-ignore:
+      - 'extracted/**'
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 jobs:
@@ -14,6 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: dropbox-bronline-import
+          fetch-depth: 1
+
       - name: Download archive
         shell: bash
         run: |
@@ -25,13 +33,40 @@ jobs:
           echo "Downloaded bytes: $(stat -c%s incoming/com.blackhub.bronline_v1.107.zip)"
           file incoming/com.blackhub.bronline_v1.107.zip
           unzip -tq incoming/com.blackhub.bronline_v1.107.zip
+
       - name: Extract archive
         run: |
           set -euo pipefail
           unzip -q incoming/com.blackhub.bronline_v1.107.zip -d extracted
           echo "Extracted files: $(find extracted -type f | wc -l)"
           du -sh extracted
-      - name: Upload extracted archive as GitHub artifact
+
+      - name: Check GitHub file size limit
+        shell: bash
+        run: |
+          set -euo pipefail
+          oversized="$(find extracted -type f -size +95M -printf '%s %p\\n' || true)"
+          if [ -n "$oversized" ]; then
+            echo "::error::Files exceed the safe GitHub repository file limit:"
+            echo "$oversized"
+            exit 1
+          fi
+
+      - name: Commit extracted files to repository branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add extracted/
+          if git diff --cached --quiet; then
+            echo "No extracted files to commit"
+            exit 0
+          fi
+          git commit -m "Import Black Russia v1.107 extracted files"
+          git push origin HEAD:dropbox-bronline-import
+
+      - name: Upload extracted archive as backup artifact
         uses: actions/upload-artifact@v4
         with:
           name: bronline-v1.107-extracted
