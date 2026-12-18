@@ -1,0 +1,53 @@
+name: Package Black Russia iOS IPA
+
+on:
+  push:
+    branches:
+      - blackrussia-ios-v2
+    paths:
+      - 'extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/**'
+      - '.github/workflows/package-ios-ipa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout selected iOS app folder
+        uses: actions/checkout@v4
+        with:
+          ref: blackrussia-ios-v2
+
+      - name: Validate app bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app"
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+          test -f "$APP/BrBase"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist"
+          echo "APP_BUNDLE_VALIDATED"
+
+      - name: Package IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Payload
+          cp -R "extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload BlackRussia-iOS-v1.107.0.ipa
+          unzip -tq BlackRussia-iOS-v1.107.0.ipa
+          echo "IPA_PACKAGE_CREATED"
+          ls -lh BlackRussia-iOS-v1.107.0.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackRussia-iOS-v1.107.0-IPA
+          path: BlackRussia-iOS-v1.107.0.ipa
+          if-no-files-found: error
+          retention-days: 14
