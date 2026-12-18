@@ -46,8 +46,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p large-assets
-          find extracted -type f -name Assets.car -size +95M -print -exec cp --parents {} large-assets/ \\;
-          find extracted -type f -name Assets.car -size +95M -delete
+          while IFS= read -r -d '' asset; do
+            echo "Moving oversized asset: $asset"
+            cp --parents "$asset" large-assets/
+            rm "$asset"
+          done < <(find extracted -type f -name Assets.car -size +95M -print0)
           oversized="$(find extracted -type f -size +95M -printf '%s %p\\n' || true)"
           if [ -n "$oversized" ]; then
             echo "::error::Other files exceed GitHub's safe file limit:"
