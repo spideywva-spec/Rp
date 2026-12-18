@@ -20,7 +20,8 @@ final class ServerProfileTests: XCTestCase {
             gameEndpoint: "example.test:2790"
         )
         XCTAssertThrowsError(try profile.validate()) { error in
-            guard case ServerProfile.ProfileError.endpointMismatch = error else {
+            guard let profileError = error as? ServerProfile.ProfileError,
+                  case .endpointMismatch = profileError else {
                 return XCTFail("Unexpected error: \(error)")
             }
         }
