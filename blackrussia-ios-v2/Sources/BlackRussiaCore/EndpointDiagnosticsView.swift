@@ -31,6 +31,14 @@ private final class EndpointDiagnosticsModel: ObservableObject {
             }
         }
     }
+
+    private func profileRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+        }
+    }
 }
 
 /// Drop-in SwiftUI diagnostics screen for a host iOS application.
@@ -40,14 +48,14 @@ public struct EndpointDiagnosticsView: View {
     public init() {}
 
     public var body: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 Section("Custom game endpoint") {
                     if let profile = model.profile {
-                        LabeledContent("Profile", value: profile.label)
-                        LabeledContent("Host", value: profile.host)
-                        LabeledContent("Port", value: String(profile.port))
-                        LabeledContent("Transport", value: profile.transport.rawValue.uppercased())
+                        profileRow("Profile", profile.label)
+                        profileRow("Host", profile.host)
+                        profileRow("Port", String(profile.port))
+                        profileRow("Transport", profile.transport.rawValue.uppercased())
                     } else {
                         Text("The bundled server profile could not be loaded.")
                             .foregroundStyle(.red)
