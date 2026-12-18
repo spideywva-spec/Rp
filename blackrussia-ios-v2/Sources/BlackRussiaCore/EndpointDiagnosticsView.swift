@@ -80,7 +80,9 @@ private final class EndpointDiagnosticsModel: ObservableObject {
             case .success:
                 self.status = profile.transport == .udp
                     ? "UDP endpoint configured. UDP readiness does not confirm a remote game server."
-                    : "TCP transport reachable. Game login is not verified."
+                    : profile.apiBaseUrl != nil
+                        ? "TLS handshake succeeded with the API host. API authentication and game login are not verified."
+                        : "TCP transport reachable. Game login is not verified."
             case .failure(let error):
                 self.status = "Connection failed: \(error.localizedDescription)"
             }
@@ -105,7 +107,7 @@ public struct EndpointDiagnosticsView: View {
         NavigationView {
             Form {
                 Section("Server / API endpoint") {
-                    TextField("Server host or IP", text: $model.host)
+                    TextField("API / server host or IP", text: $model.host)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
