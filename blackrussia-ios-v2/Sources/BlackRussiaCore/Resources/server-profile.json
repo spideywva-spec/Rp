@@ -1,10 +1,10 @@
 {
   "profile": "custom",
-  "label": "My Black Russia server",
-  "host": "195.18.27.226",
-  "port": 2789,
+  "label": "Black Russia official API",
+  "host": "api.blackrussia.online",
+  "port": 443,
   "transport": "tcp",
-  "apiBaseUrl": null,
-  "gameEndpoint": "195.18.27.226:2789",
-  "notes": "Transport diagnostics only. The proprietary game protocol and authentication are not implemented."
+  "apiBaseUrl": "https://api.blackrussia.online/client/",
+  "endpoint": "api.blackrussia.online:443",
+  "notes": "API host observed in the supplied client binary. This is not a discovered gameplay server address; gameplay server discovery and the proprietary protocol remain unimplemented."
 }
