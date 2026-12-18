@@ -1,52 +1,105 @@
 #!/usr/bin/env python3
-"""Inspect extracted Black Russia iOS app bundle; never modifies or repacks it."""
-import json, os, plistlib, subprocess, hashlib
+"""Read-only architecture inventory for the Black Russia iOS app bundle.
+
+Scans every Mach-O executable/library, including binaries nested in .framework
+folders. It does not modify, patch, re-sign, or repack the vendor app.
+"""
+import hashlib
+import json
+import plistlib
+import re
+import subprocess
 from pathlib import Path
 
 ROOT = Path("extracted/com.blackhub.bronline_v1.107.0_und3fined")
 APP = ROOT / "Payload/BrBase.app"
 OUT = Path("build/ios-reconstruction")
 OUT.mkdir(parents=True, exist_ok=True)
-report = {"bundle_path": str(APP), "files": [], "executables": [], "frameworks": [], "strings_hits": [], "limitations": []}
 
-def run(args):
+def run(args, timeout=120):
     try:
-        return subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90).stdout
-    except Exception as e:
-        return f"[command error] {e}"
+        p = subprocess.run(args, text=True, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=timeout)
+        return p.stdout.strip()
+    except Exception as exc:
+        return f"[{type(exc).__name__}: {exc}]"
 
-if not APP.exists():
-    raise SystemExit(f"Missing expected extracted app: {APP}")
-plist = plistlib.loads((APP / "Info.plist").read_bytes())
-report["bundle"] = {k: plist.get(k) for k in ("CFBundleIdentifier","CFBundleName","CFBundleShortVersionString","MinimumOSVersion","CFBundleExecutable","UIDeviceFamily")}
-for p in APP.rglob("*"):
-    if not p.is_file(): continue
-    rel = str(p.relative_to(APP))
-    size = p.stat().st_size
-    report["files"].append({"path":rel,"size":size})
-    if p.name.endswith(".framework"):
-        report["frameworks"].append(rel)
-    if p.name in (plist.get("CFBundleExecutable"),) or p.suffix in (".dylib",):
-        report["executables"].append({"path":rel,"size":size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
-        report["macho_"+p.name] = run(["file",str(p)])
-        report["deps_"+p.name] = run(["otool","-L",str(p)])
-        report["symbols_"+p.name] = run(["nm","-gU",str(p)])[:250000]
-        strings = run(["strings","-a",str(p)])
-        needles = ("blackrussia","raknet","samp","crmp","server","login","oauth","api.blackrussia","socket","rpc")
-        hits = [line.strip() for line in strings.splitlines() if any(n in line.lower() for n in needles)]
-        report["strings_hits"].extend({"binary":rel,"hit":h[:500]} for h in hits[:4000])
-report["file_count"] = len(report["files"])
-report["total_bytes"] = sum(x["size"] for x in report["files"])
-report["limitations"] = [
- "This is a precompiled app bundle, not original Xcode/source files.",
- "Mach-O metadata, exported symbols and strings are inspection evidence, not reconstructed original source.",
- "Game-server compatibility cannot be inferred from a TCP reachability probe or endpoint config alone.",
- "Do not patch/re-sign/rebuild the vendor binary as though it were source; a real source project requires original source or a separately reimplemented client."
+if not APP.is_dir():
+    raise SystemExit(f"Missing expected app bundle: {APP}")
+info = plistlib.loads((APP / "Info.plist").read_bytes())
+report = {
+    "bundle": {k: info.get(k) for k in (
+        "CFBundleIdentifier", "CFBundleName", "CFBundleShortVersionString",
+        "CFBundleVersion", "MinimumOSVersion", "CFBundleExecutable",
+        "UIDeviceFamily", "UIRequiredDeviceCapabilities")},
+    "file_count": 0,
+    "total_bytes": 0,
+    "frameworks": [],
+    "mach_o": [],
+    "non_macho_executables": [],
+    "limitations": [
+        "The IPA contains compiled Mach-O binaries, not the original source project.",
+        "Symbols and dependency metadata can identify interfaces and libraries but cannot restore original source code.",
+        "This report does not establish protocol compatibility with any game server.",
+        "A functional clean-room client requires original source or a separately implemented client and authorized server protocol."
+    ]
+}
+
+for path in sorted(APP.rglob("*")):
+    if not path.is_file():
+        if path.suffix == ".framework":
+            report["frameworks"].append(str(path.relative_to(APP)))
+        continue
+    size = path.stat().st_size
+    report["file_count"] += 1
+    report["total_bytes"] += size
+    desc = run(["/usr/bin/file", "-b", str(path)], timeout=20)
+    if "Mach-O" not in desc:
+        continue
+
+    rel = str(path.relative_to(APP))
+    item = {
+        "path": rel,
+        "size": size,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "file_type": desc,
+        "architectures": run(["/usr/bin/lipo", "-info", str(path)], timeout=30),
+        "linked_libraries": run(["/usr/bin/otool", "-L", str(path)], timeout=45),
+    }
+    exports = run(["/usr/bin/nm", "-gU", str(path)], timeout=90)
+    export_lines = [line.strip() for line in exports.splitlines() if line.strip()]
+    item["exported_symbol_count"] = len(export_lines)
+    item["exported_symbols_sample"] = export_lines[:250]
+    report["mach_o"].append(item)
+
+report["mach_o"].sort(key=lambda x: x["size"], reverse=True)
+(OUT / "inventory.json").write_text(
+    json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+)
+
+lines = [
+    "# Black Russia iOS binary architecture inventory", "",
+    f"- Bundle ID: {report['bundle'].get('CFBundleIdentifier')}",
+    f"- Version: {report['bundle'].get('CFBundleShortVersionString')} ({report['bundle'].get('CFBundleVersion')})",
+    f"- Minimum iOS: {report['bundle'].get('MinimumOSVersion')}",
+    f"- Files: {report['file_count']}",
+    f"- Total bundle size: {report['total_bytes']:,} bytes",
+    f"- Framework folders: {len(report['frameworks'])}",
+    f"- Mach-O binaries/libraries inspected: {len(report['mach_o'])}", "",
+    "## Mach-O inventory"
 ]
-(OUT/"inventory.json").write_text(json.dumps(report,indent=2,ensure_ascii=False))
-md = ["# Black Russia iOS binary inspection", "", f"- Bundle ID: {report['bundle'].get('CFBundleIdentifier')}", f"- Version: {report['bundle'].get('CFBundleShortVersionString')}", f"- Minimum iOS: {report['bundle'].get('MinimumOSVersion')}", f"- Files: {report['file_count']}", f"- Total bundle bytes: {report['total_bytes']}", "", "## Large/executable files"]
-md += [f"- {x['path']} — {x['size']} bytes — SHA256 {x['sha256']}" for x in report["executables"]]
-md += ["", "## Framework folders"] + [f"- {x}" for x in report["frameworks"]]
-md += ["", "## Binary dependency and symbol details", "See inventory.json for file(1), otool -L and nm output plus filtered strings.", "", "## Reality check"] + [f"- {x}" for x in report["limitations"]]
-(OUT/"REPORT.md").write_text("\n".join(md)+"\n")
-print((OUT/"REPORT.md").read_text())
+for binary in report["mach_o"]:
+    lines += [
+        f"### {binary['path']}",
+        f"- Size: {binary['size']:,} bytes",
+        f"- Format: {binary['file_type']}",
+        f"- Architectures: {binary['architectures']}",
+        f"- Exported symbols: {binary['exported_symbol_count']}",
+        "- Linked libraries:",
+        *[f"  - {line}" for line in binary["linked_libraries"].splitlines()[1:]],
+        ""
+    ]
+lines += ["## Framework directories", *[f"- {x}" for x in report["frameworks"]], "",
+          "## Limits", *[f"- {x}" for x in report["limitations"]]]
+(OUT / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+print((OUT / "REPORT.md").read_text(encoding="utf-8"))
