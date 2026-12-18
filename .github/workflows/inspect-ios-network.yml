@@ -36,9 +36,9 @@ jobs:
           except OSError as e:
               report.append(f"TCP connect: FAILED: {type(e).__name__}: {e}")
           Path("ios-network-inspection.txt").write_text(
-              Path("ios-network-inspection.txt").read_text() + "\\n\\n## Endpoint probe\\n" + "\\n".join(report),
+              Path("ios-network-inspection.txt").read_text() + "\n\n## Endpoint probe\n" + "\n".join(report),
               encoding="utf-8")
-          print("\\n".join(report))
+          print("\n".join(report))
           PY
       - name: Upload inspection report
         uses: actions/upload-artifact@v4
