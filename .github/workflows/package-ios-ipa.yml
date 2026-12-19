@@ -50,7 +50,7 @@ jobs:
             "$ROOT/BRModMenu.mm" "$ROOT/BRVisualHUD.mm" "$ROOT/BRModLoader.mm" \
             -o "$RUNNER_TEMP/br-overlay/BRModMenu.dylib"
           file "$RUNNER_TEMP/br-overlay/BRModMenu.dylib"
-          xcrun --sdk iphoneos lipo -verify_arch arm64 "$RUNNER_TEMP/br-overlay/BRModMenu.dylib"
+          xcrun --sdk iphoneos lipo "$RUNNER_TEMP/br-overlay/BRModMenu.dylib" -verify_arch arm64
 
       - name: Embed and load native overlay
         shell: bash
