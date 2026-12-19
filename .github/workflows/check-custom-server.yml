@@ -1,0 +1,16 @@
+name: Check custom Black Russia server
+on:
+  workflow_dispatch:
+  push:
+    branches: [blackrussia-ios-v2]
+    paths:
+      - "blackrussia-ios-v2/server-profile.json"
+      - ".github/scripts/check_custom_server.py"
+      - ".github/workflows/check-custom-server.yml"
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe configured TCP endpoint
+        run: python3 .github/scripts/check_custom_server.py

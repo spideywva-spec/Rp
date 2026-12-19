@@ -1,0 +1,34 @@
+name: Validate Black Russia iOS endpoint code
+
+on:
+  push:
+    branches: [blackrussia-ios-v2]
+    paths:
+      - "blackrussia-ios-v2/ios/**"
+      - "blackrussia-ios-v2/server-profile.json"
+      - ".github/workflows/validate-ios-endpoint.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  swift-validation:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate profile JSON and expected endpoint
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("blackrussia-ios-v2/server-profile.json").read_text())
+          assert p["profile"] == "custom"
+          assert p["host"] and 1 <= int(p["port"]) <= 65535
+          assert p["transport"] in ("tcp", "udp")
+          assert p["gameEndpoint"] == f'{p["host"]}:{p["port"]}'
+          print("PROFILE_VALID", p["gameEndpoint"], p["transport"])
+          PY
+      - name: Type-check native Network.framework endpoint code
+        run: swiftc -typecheck blackrussia-ios-v2/ios/CustomServerProfile.swift blackrussia-ios-v2/ios/CustomGameEndpoint.swift

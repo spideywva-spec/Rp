@@ -1,0 +1,31 @@
+name: BlackRussia
+
+options:
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+packages:
+  BlackRussiaCore:
+    path: ..
+
+targets:
+  BlackRussia:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: Sources
+    dependencies:
+      - package: BlackRussiaCore
+        product: BlackRussiaCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.spidey.blackrussia.reconstruction
+        PRODUCT_NAME: BlackRussia
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Black Russia
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO

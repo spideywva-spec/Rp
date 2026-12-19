@@ -1,0 +1,38 @@
+name: Black Russia iOS core tests
+# Validate the current package and bundled server-profile resource.
+
+on:
+  push:
+    branches: [blackrussia-ios-v2]
+    paths:
+      - "blackrussia-ios-v2/Package.swift"
+      - "blackrussia-ios-v2/Sources/**"
+      - "blackrussia-ios-v2/Tests/**"
+      - ".github/workflows/blackrussia-ios-core.yml"
+  pull_request:
+    paths:
+      - "blackrussia-ios-v2/Package.swift"
+      - "blackrussia-ios-v2/Sources/**"
+      - "blackrussia-ios-v2/Tests/**"
+      - ".github/workflows/blackrussia-ios-core.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: blackrussia-core-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  swift-tests:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: blackrussia-ios-v2
+      - name: Show toolchain
+        run: swift --version
+      - name: Run package tests
+        run: swift test --package-path blackrussia-ios-v2 --parallel
