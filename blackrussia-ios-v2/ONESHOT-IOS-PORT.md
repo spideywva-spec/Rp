@@ -35,3 +35,10 @@ The existing `BRModMenu` files provide a UIKit menu and visual HUD, but the runt
 The client and game framework are compiled Mach-O binaries. Exported symbols and strings are clues, not complete source or stable undocumented APIs. Entity ESP needs trustworthy entity data plus world-to-screen projection. Guessing offsets, patching arbitrary memory, or claiming unsupported switches work would make the app unstable.
 
 This port plan focuses on local visual/debug features and documented adapter work. It does not include anti-cheat bypass, server packet manipulation, account/economy tampering, or guaranteed multiplayer cheats.
+
+
+## New audit pass (commit `b0725fe`)
+
+The existing macOS binary-inspection workflow now runs `strings -a` against each Mach-O and adds a heuristic filtered list of player/entity/camera/render/update/network-related string leads to both `inventory.json` and `REPORT.md`. This is a static triage step to help identify likely runtime code paths; string hits are explicitly not treated as function signatures, offsets, or confirmed game APIs.
+
+Next implementation gate: inspect the generated artifact for this exact build, manually verify candidates in disassembly/runtime, then connect only validated read-only snapshots to the existing HUD. No speculative memory offsets or blind patching.
