@@ -1,0 +1,64 @@
+name: iOS OneShot port - package inspection
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "extracted/com.blackhub.bronline_v1.107.0_und3fined/**"
+      - ".github/workflows/ios-oneshot-inspect.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dropbox-bronline-import
+      - name: Locate app bundle and executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="extracted/com.blackhub.bronline_v1.107.0_und3fined"
+          find "$ROOT" -maxdepth 6 \( -name Info.plist -o -name '*.app' -o -name '*.ipa' \) -print | tee package-paths.txt
+          PLIST="$(find "$ROOT" -name Info.plist -print -quit)"
+          if [[ -z "$PLIST" ]]; then
+            echo "::error::No Info.plist found under $ROOT"
+            exit 1
+          fi
+          APP="$(dirname "$PLIST")"
+          EXE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
+          EXE="$APP/$EXE_NAME"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "EXE=$EXE" >> "$GITHUB_ENV"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST" || true
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST" || true
+          test -f "$EXE"
+      - name: Mach-O architecture and load commands
+        shell: bash
+        run: |
+          set -euo pipefail
+          file "$EXE" | tee macho-file.txt
+          lipo -info "$EXE" | tee macho-architectures.txt
+          otool -L "$EXE" | tee linked-libraries.txt
+          otool -l "$EXE" | tee load-commands.txt
+          xcrun --sdk iphoneos --show-sdk-version | tee ios-sdk-version.txt
+          find "$APP/Frameworks" -maxdepth 2 -type f -print 2>/dev/null | tee embedded-framework-files.txt || true
+      - name: Upload diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: black-russia-ios-1.107-mach-o-inspection
+          path: |
+            package-paths.txt
+            macho-file.txt
+            macho-architectures.txt
+            linked-libraries.txt
+            load-commands.txt
+            ios-sdk-version.txt
+            embedded-framework-files.txt
+          if-no-files-found: error
+          retention-days: 14
