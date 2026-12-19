@@ -6,6 +6,7 @@ on:
     paths:
       - "extracted/com.blackhub.bronline_v1.107.0_und3fined/**"
       - ".github/workflows/ios-oneshot-inspect.yml"
+      - "ios/oneshot-port/**"
 
 permissions:
   contents: read
