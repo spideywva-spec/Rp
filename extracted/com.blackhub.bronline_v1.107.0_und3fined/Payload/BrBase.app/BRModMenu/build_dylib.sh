@@ -16,7 +16,7 @@ CLANG="$(xcrun --find clang++)"
 "${CLANG}" -x objective-c++ -std=c++17 \
   -isysroot "${SDK}" -arch arm64 -mios-version-min=15.0 \
   -fobjc-arc -fmodules \
-  -framework UIKit -framework QuartzCore -framework Foundation \
+  -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
   -dynamiclib \
   "${ROOT}/BRModMenu.mm" "${ROOT}/BRVisualHUD.mm" "${ROOT}/BRModLoader.mm" \
   -o "${OUT}/BRModMenu.dylib"

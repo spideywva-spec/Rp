@@ -45,7 +45,7 @@ jobs:
             -isysroot "$SDK" -arch arm64 -miphoneos-version-min=15.0 \
             -fobjc-arc -fmodules \
             -Werror=return-type \
-            -framework UIKit -framework QuartzCore -framework Foundation \
+            -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
             -dynamiclib -install_name '@executable_path/Frameworks/BRModMenu.dylib' \
             "$ROOT/BRModMenu.mm" "$ROOT/BRVisualHUD.mm" "$ROOT/BRModLoader.mm" \
             -o "$RUNNER_TEMP/br-overlay/BRModMenu.dylib"
