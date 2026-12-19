@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,21 +22,41 @@ jobs:
         run: |
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
-      - name: Build Swift package for iOS device
+          xcrun --sdk iphonesimulator --show-sdk-version
+      - name: Build device framework
         working-directory: ios/oneshot-port/DiagnosticOverlay
         run: |
           set -euo pipefail
-          xcodebuild -scheme BRDiagnosticOverlay \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -configuration Release \
-            CODE_SIGNING_ALLOWED=NO \
-            build | tee "$RUNNER_TEMP/diagnostic-overlay-build.log"
-      - name: Upload build log
+          xcodebuild -scheme BRDiagnosticOverlay -sdk iphoneos \
+            -destination 'generic/platform=iOS' -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/OverlayDerived" \
+            CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/device-build.log"
+      - name: Build simulator framework
+        working-directory: ios/oneshot-port/DiagnosticOverlay
+        run: |
+          set -euo pipefail
+          xcodebuild -scheme BRDiagnosticOverlay -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/OverlayDerived" \
+            CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/simulator-build.log"
+      - name: Assemble XCFramework
+        run: |
+          set -euo pipefail
+          DEVICE="$RUNNER_TEMP/OverlayDerived/Build/Products/Release-iphoneos/BRDiagnosticOverlay.framework"
+          SIM="$RUNNER_TEMP/OverlayDerived/Build/Products/Release-iphonesimulator/BRDiagnosticOverlay.framework"
+          test -d "$DEVICE"
+          test -d "$SIM"
+          xcodebuild -create-xcframework -framework "$DEVICE" -framework "$SIM" \
+            -output "$RUNNER_TEMP/BRDiagnosticOverlay.xcframework"
+          find "$RUNNER_TEMP/BRDiagnosticOverlay.xcframework" -maxdepth 3 -type f -print
+      - name: Upload framework and build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: br-diagnostic-overlay-ios-build-log
-          path: ${{ runner.temp }}/diagnostic-overlay-build.log
-          if-no-files-found: warn
+          name: br-diagnostic-overlay-xcframework
+          path: |
+            ${{ runner.temp }}/BRDiagnosticOverlay.xcframework/**
+            ${{ runner.temp }}/device-build.log
+            ${{ runner.temp }}/simulator-build.log
+          if-no-files-found: error
           retention-days: 14
