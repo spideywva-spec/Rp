@@ -1,0 +1,42 @@
+name: iOS diagnostic overlay - arm64 build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/oneshot-port/DiagnosticOverlay/**"
+      - ".github/workflows/ios-diagnostic-overlay.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dropbox-bronline-import
+      - name: Show Xcode and iOS SDK versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Build Swift package for iOS device
+        working-directory: ios/oneshot-port/DiagnosticOverlay
+        run: |
+          set -euo pipefail
+          xcodebuild -scheme BRDiagnosticOverlay \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee "$RUNNER_TEMP/diagnostic-overlay-build.log"
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: br-diagnostic-overlay-ios-build-log
+          path: ${{ runner.temp }}/diagnostic-overlay-build.log
+          if-no-files-found: warn
+          retention-days: 14
