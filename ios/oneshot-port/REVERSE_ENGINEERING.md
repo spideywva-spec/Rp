@@ -27,3 +27,6 @@ No validated memory layout, safe hook point, iOS injection/loading method, or ga
 2. Identify app's permitted plugin/loading path (if any) and exact signing requirements.
 3. Reverse engineer a harmless local-only HUD/menu entry first; then test a single read-only player-state feature before any gameplay modification.
 4. Only after those pass, port features individually and package the IPA with a valid signing workflow.
+
+## Automated scan
+The macOS inspection workflow now inventories exported arm64 symbols, matching game-facing strings, app entitlements, and bundle metadata from embedded executable frameworks. The resulting artifact is diagnostic only; symbol matches are not proof of stable callable APIs.
