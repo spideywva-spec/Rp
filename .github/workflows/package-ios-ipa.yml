@@ -59,9 +59,10 @@ jobs:
           APP="extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app"
           EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
           LOAD_PATH='@executable_path/Frameworks/BRModMenu.dylib'
+          ROOT="extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app/BRModMenu"
           mkdir -p "$APP/Frameworks"
           cp "$RUNNER_TEMP/br-overlay/BRModMenu.dylib" "$APP/Frameworks/BRModMenu.dylib"
-          install_name_tool -add_load_dylib "$LOAD_PATH" "$APP/$EXECUTABLE"
+          python3 "$ROOT/embed_load_command.py" "$APP/$EXECUTABLE" "$LOAD_PATH"
           otool -L "$APP/$EXECUTABLE" | grep -F "$LOAD_PATH"
           test -f "$APP/Frameworks/BRModMenu.dylib"
           codesign --remove-signature "$APP/$EXECUTABLE"

@@ -31,7 +31,8 @@ The repository's `Package Black Russia iOS IPA` workflow compiles the native
 dylib, embeds it in `BrBase.app/Frameworks`, and adds an `LC_LOAD_DYLIB` entry to
 the app executable. The loader constructor installs the floating menu after the
 app's UI becomes active. The workflow checks the arm64 binary and verifies that
-the load command points to the embedded dylib.
+the load command points to the embedded dylib. The load-command tool refuses
+encrypted executables or binaries without sufficient zero-filled header padding.
 
 The generated `BlackRussia-iOS-v1.107.0-Overlay-Unsigned.ipa` is deliberately
 unsigned because changing the app executable invalidates its original signature.
