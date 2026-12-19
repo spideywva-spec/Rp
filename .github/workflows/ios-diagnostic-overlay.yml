@@ -42,8 +42,8 @@ jobs:
       - name: Assemble XCFramework
         run: |
           set -euo pipefail
-          DEVICE="$RUNNER_TEMP/OverlayDerived/Build/Products/Release-iphoneos/BRDiagnosticOverlay.framework"
-          SIM="$RUNNER_TEMP/OverlayDerived/Build/Products/Release-iphonesimulator/BRDiagnosticOverlay.framework"
+          DEVICE="$RUNNER_TEMP/OverlayDerived/Build/Products/Release-iphoneos/PackageFrameworks/BRDiagnosticOverlay.framework"
+          SIM="$RUNNER_TEMP/OverlayDerived/Build/Products/Release-iphonesimulator/PackageFrameworks/BRDiagnosticOverlay.framework"
           test -d "$DEVICE"
           test -d "$SIM"
           xcodebuild -create-xcframework -framework "$DEVICE" -framework "$SIM" \
