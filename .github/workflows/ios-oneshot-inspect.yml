@@ -49,6 +49,21 @@ jobs:
           otool -l "$EXE" | tee load-commands.txt
           xcrun --sdk iphoneos --show-sdk-version | tee ios-sdk-version.txt
           find "$APP/Frameworks" -maxdepth 2 -type f -print 2>/dev/null | tee embedded-framework-files.txt || true
+      - name: Inventory native client symbols and game-facing strings
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p native-inventory
+          find "$APP/Frameworks" -type f -perm -111 -print0 2>/dev/null | while IFS= read -r -d '' BIN; do
+            NAME="$(basename "$(dirname "$BIN")")-$(basename "$BIN")"
+            file "$BIN" > "native-inventory/$NAME.file.txt" || true
+            lipo -info "$BIN" > "native-inventory/$NAME.arch.txt" 2>&1 || true
+            nm -arch arm64 -gU "$BIN" > "native-inventory/$NAME.exports.txt" 2>&1 || true
+            strings -a "$BIN" | grep -Ei 'LocalPlayer|RemotePlayer|PlayerSpawn|PlayerUnspawn|PlayerWasHit|Weapon|Inventory|Health|Armor|Damage|Aim|Camera|CMapPlayers|NetworkUiEvent|PlayerSelection|GameState|Vehicle|RakNet|Samp' | sort -u > "native-inventory/$NAME.matches.txt" || true
+          done
+          codesign -d --entitlements :- "$APP" > native-inventory/app-entitlements.plist 2> native-inventory/codesign.txt || true
+          plutil -p "$APP/Info.plist" > native-inventory/app-info.txt
+          find native-inventory -type f -maxdepth 1 -print
       - name: Upload diagnostics
         uses: actions/upload-artifact@v4
         with:
@@ -61,5 +76,6 @@ jobs:
             load-commands.txt
             ios-sdk-version.txt
             embedded-framework-files.txt
+            native-inventory/**
           if-no-files-found: error
           retention-days: 14
