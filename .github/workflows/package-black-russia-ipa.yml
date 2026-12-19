@@ -35,7 +35,7 @@ jobs:
           test -n "$EXECUTABLE"
           test -f "$APP/$EXECUTABLE"
           /usr/bin/file "$APP/$EXECUTABLE"
-          /usr/bin/lipo -verify_arch arm64 "$APP/$EXECUTABLE"
+          /usr/bin/lipo "$APP/$EXECUTABLE" -verify_arch arm64
           echo "Executable: $EXECUTABLE"
           echo "Bundle identifier: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")"
           if /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"; then
