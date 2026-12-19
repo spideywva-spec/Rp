@@ -70,6 +70,18 @@ for path in sorted(APP.rglob("*")):
     export_lines = [line.strip() for line in exports.splitlines() if line.strip()]
     item["exported_symbol_count"] = len(export_lines)
     item["exported_symbols_sample"] = export_lines[:250]
+
+    # Read-only string scan: surface potential engine/gameplay interfaces for
+    # manual reverse-engineering review; matches are clues, never ABI proof.
+    strings = run(["/usr/bin/strings", "-a", str(path)], timeout=120)
+    candidates = [line.strip() for line in strings.splitlines()
+                  if len(line.strip()) >= 4 and
+                  re.search(r"(player|ped|entity|actor|camera|render|world.?to.?screen|"
+                            r"matrix|vehicle|health|armor|weapon|game.?loop|"
+                            r"update|draw|scene|samp|raknet|black.?russia)", line,
+                            re.IGNORECASE)]
+    item["candidate_runtime_strings_count"] = len(candidates)
+    item["candidate_runtime_strings"] = candidates[:1500]
     report["mach_o"].append(item)
 
 report["mach_o"].sort(key=lambda x: x["size"], reverse=True)
@@ -86,7 +98,9 @@ lines = [
     f"- Total bundle size: {report['total_bytes']:,} bytes",
     f"- Framework folders: {len(report['frameworks'])}",
     f"- Mach-O binaries/libraries inspected: {len(report['mach_o'])}", "",
-    "## Mach-O inventory"
+    "## Mach-O inventory", "",
+    "## Runtime string leads (heuristic; not validated interfaces)",
+    "Strings can be references, debug text, or unrelated data. Do not use them as offsets or call signatures.", ""
 ]
 for binary in report["mach_o"]:
     lines += [
@@ -97,6 +111,8 @@ for binary in report["mach_o"]:
         f"- Exported symbols: {binary['exported_symbol_count']}",
         "- Linked libraries:",
         *[f"  - {line}" for line in binary["linked_libraries"].splitlines()[1:]],
+        f"- Candidate runtime strings: {binary.get('candidate_runtime_strings_count', 0)}",
+        *[f"  - `{line}`" for line in binary.get("candidate_runtime_strings", [])[:80]],
         ""
     ]
 lines += ["## Framework directories", *[f"- {x}" for x in report["frameworks"]], "",
