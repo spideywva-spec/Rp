@@ -17,3 +17,6 @@ The repository workflow builds the Swift package for the generic iOS device
 SDK with code signing disabled. A successful build verifies compilation only.
 Installation and runtime integration require a separate host app and valid
 signing/provisioning assets.
+
+
+Build validation is tracked by the `iOS diagnostic overlay - arm64 build` GitHub Actions workflow.
