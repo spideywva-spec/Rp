@@ -30,3 +30,19 @@ No validated memory layout, safe hook point, iOS injection/loading method, or ga
 
 ## Automated scan
 The macOS inspection workflow now inventories exported arm64 symbols, matching game-facing strings, app entitlements, and bundle metadata from embedded executable frameworks. The resulting artifact is diagnostic only; symbol matches are not proof of stable callable APIs.
+
+## Results from the successful macOS native inventory (2026-12-19)
+
+Workflow: [50467705422](https://github.com/spideywva-spec/Rp/actions/runs/50467705422) — all inspection and inventory steps passed.
+
+Artifact: `black-russia-ios-1.107-mach-o-inspection` (includes the app load commands, embedded framework inventory, exported symbols, matched strings, and entitlements).
+
+Confirmed findings:
+- The embedded `blackrussia-client` is arm64 and contains a substantial native client implementation.
+- The scan found 594 unique strings matching the player/network/weapon/vehicle investigation patterns.
+- Source-path strings identify native modules including `network/LocalPlayer.cpp`, `network/RemotePlayer.cpp`, `peds/WeaponManager.cpp`, `weapons/Weapon.cpp`, and `gui/screens/DamageIndicator/DamageIndicatorModel.cpp`.
+- The public exported-symbol list contains only a tiny player-related surface (`getLocalPlayerId`, `getLocalPlayerNickName`); most game implementation symbols are not exported under readable names. The 594 strings are not a substitute for callable APIs.
+- The app entitlement report identifies the original application identifier and signing team. Repacking with modified executable content requires a valid re-signing setup; the original signature cannot simply be preserved.
+
+Interpretation:
+The client is native and has identifiable network/game subsystems, but the available artifact does not establish stable hook addresses or a supported third-party module loader. The next legitimate path is to build a separate diagnostic/overlay prototype and validate the iOS signing/install pipeline, rather than transplant Android offsets or patch the online game binary.
