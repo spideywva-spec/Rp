@@ -37,7 +37,7 @@ jobs:
       - name: Extract archive
         run: |
           set -euo pipefail
-          unzip -q incoming/com.blackhub.bronline_v1.107.zip -d extracted
+          unzip -oq incoming/com.blackhub.bronline_v1.107.zip -d extracted
           echo "Extracted files: $(find extracted -type f | wc -l)"
           du -sh extracted
 
