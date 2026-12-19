@@ -1,0 +1,67 @@
+name: Package Black Russia iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app/**"
+      - ".github/workflows/package-black-russia-ipa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout extracted app
+        uses: actions/checkout@v4
+        with:
+          ref: dropbox-bronline-import
+          lfs: true
+
+      - name: Validate app bundle and architecture
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app"
+          PLIST="$APP/Info.plist"
+          test -d "$APP"
+          test -f "$PLIST"
+          plutil -lint "$PLIST"
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
+          test -n "$EXECUTABLE"
+          test -f "$APP/$EXECUTABLE"
+          /usr/bin/file "$APP/$EXECUTABLE"
+          /usr/bin/lipo -verify_arch arm64 "$APP/$EXECUTABLE"
+          echo "Executable: $EXECUTABLE"
+          echo "Bundle identifier: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")"
+          if /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"; then
+            echo "Original code signature: valid"
+          else
+            echo "::warning::Original code signature did not verify. IPA will be packaged without changing or re-signing the app; installation may require signing."
+          fi
+
+      - name: Package IPA without modifying app contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="extracted/com.blackhub.bronline_v1.107.0_und3fined"
+          test -d "$ROOT/Payload/BrBase.app"
+          rm -f "$GITHUB_WORKSPACE/BlackRussia-1.107.0.ipa"
+          (cd "$ROOT" && /usr/bin/zip -qry -y "$GITHUB_WORKSPACE/BlackRussia-1.107.0.ipa" Payload)
+          /usr/bin/unzip -t "$GITHUB_WORKSPACE/BlackRussia-1.107.0.ipa"
+          /usr/bin/unzip -l "$GITHUB_WORKSPACE/BlackRussia-1.107.0.ipa" | grep -F "Payload/BrBase.app/Info.plist"
+          shasum -a 256 "$GITHUB_WORKSPACE/BlackRussia-1.107.0.ipa" | tee "$GITHUB_WORKSPACE/BlackRussia-1.107.0.ipa.sha256"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackRussia-1.107.0-IPA
+          path: |
+            BlackRussia-1.107.0.ipa
+            BlackRussia-1.107.0.ipa.sha256
+          if-no-files-found: error
+          retention-days: 14
