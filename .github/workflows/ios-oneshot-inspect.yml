@@ -24,7 +24,8 @@ jobs:
           set -euo pipefail
           ROOT="extracted/com.blackhub.bronline_v1.107.0_und3fined"
           find "$ROOT" -maxdepth 6 \( -name Info.plist -o -name '*.app' -o -name '*.ipa' \) -print | tee package-paths.txt
-          PLIST="$(find "$ROOT" -name Info.plist -print -quit)"
+          PLIST="$(find "$ROOT/Payload" -path "*/BrBase.app/Info.plist" -print -quit)"
+          if [[ -z "$PLIST" ]]; then PLIST="$(find "$ROOT" -name Info.plist -print -quit)"; fi
           if [[ -z "$PLIST" ]]; then
             echo "::error::No Info.plist found under $ROOT"
             exit 1
