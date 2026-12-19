@@ -1,48 +1,42 @@
-fastlane documentation
-----
+# Native BR overlay
 
-# Installation
+The native overlay in `BRModMenu/` is Objective-C++ and UIKit. It does not use
+HTML, CSS, JavaScript, or a web view.
 
-Make sure you have the latest version of the Xcode command line tools installed:
+## Files
 
-```sh
-xcode-select --install
-```
+- `BRModMenu.mm`: floating button, draggable panel, Player/Visual/Tools tabs,
+  switches and native sliders.
+- `BRVisualHUD.mm`: click-through crosshair, FOV circle, FPS, ping and provider-
+  backed ESP/skeleton rendering.
+- `BRRuntime.h`: C ABI for a gameplay snapshot provider.
+- `BRSettings.h`: shared persisted menu settings.
+- `BRModLoader.mm`: loader constructor and app-launch notification entry point.
+- `build_dylib.sh`: macOS/Xcode arm64 iOS dylib build script.
 
-For _fastlane_ installation instructions, see [Installing _fastlane_](https://docs.fastlane.tools/#installing-fastlane)
+## Build
 
-# Available Actions
-
-## iOS
-
-### ios certificates
-
-```sh
-[bundle exec] fastlane ios certificates
-```
-
-Get certificates
-
-### ios generate_new_certificates
+Run on macOS 15 or later with Xcode and iOS 15 SDK:
 
 ```sh
-[bundle exec] fastlane ios generate_new_certificates
+chmod +x BRModMenu/build_dylib.sh
+BRModMenu/build_dylib.sh
 ```
 
-Generate new certificates
+The output is `BRModMenu/build/BRModMenu.dylib`.
 
-### ios closed_beta
+This build script does not modify `BrBase`, its signing metadata or any framework.
+The generated dylib must be delivered to the app through the deployment method
+that is authorized for the target installation, and must be loaded with
+`DYLD_INSERT_LIBRARIES` or a signed app-level dependency.
 
-```sh
-[bundle exec] fastlane ios closed_beta
-```
+## Runtime data boundary
 
+`BRSetGameSnapshotProvider()` may supply live data through `BRGameSnapshot`.
+Without a provider, the HUD shows only its own FPS measurement and `PING --`.
+It never synthesizes player positions, HP, names, vehicles, items or ping.
 
-
-----
-
-This README.md is auto-generated and will be re-generated every time [_fastlane_](https://fastlane.tools) is run.
-
-More information about _fastlane_ can be found on [fastlane.tools](https://fastlane.tools).
-
-The documentation of _fastlane_ can be found on [docs.fastlane.tools](https://docs.fastlane.tools).
+The existing bundle contains no source-level engine hook for live entities.
+The `RakClient` symbols confirm networking code, but do not expose stable
+screen/world conversion or entity structures for a safe ABI. Actual ESP and aim
+targeting require verified engine hooks from a matching game build.
