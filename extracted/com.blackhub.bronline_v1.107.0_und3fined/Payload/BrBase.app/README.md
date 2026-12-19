@@ -13,6 +13,19 @@ HTML, CSS, JavaScript, or a web view.
 - `BRSettings.h`: shared persisted menu settings.
 - `BRModLoader.mm`: loader constructor and app-launch notification entry point.
 - `build_dylib.sh`: macOS/Xcode arm64 iOS dylib build script.
+- `embed_load_command.py`: verified in-place `LC_LOAD_DYLIB` insertion for IPA builds.
+
+## Menu
+
+The native panel has exactly 50 entries across Player, Visual and Tools. The
+round floating BR button opens the panel; the close button collapses it back to
+the draggable circle. Outside touches pass through to the game.
+
+HUD appearance, FPS, clock/battery/session indicators, button animation,
+haptics, auto-collapse, button position, panel opacity and other local controls
+work without game-engine access. Aim/ESP entries requiring live game data are
+shown disabled with `HOOK` or `DATA` badges until a compatible provider exists.
+They do not fabricate entities, names, health, distance, or ping.
 
 ## Build
 

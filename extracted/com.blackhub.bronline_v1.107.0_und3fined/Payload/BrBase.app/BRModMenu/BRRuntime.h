@@ -35,6 +35,7 @@ typedef BRGameSnapshot (*BRGameSnapshotProvider)(void);
 
 BRGameSnapshot BRGetGameSnapshot(void);
 void BRSetGameSnapshotProvider(BRGameSnapshotProvider provider);
+bool BRHasGameSnapshotProvider(void);
 
 void BRModMenuInstall(void);
 void BRVisualHUDInstall(void);

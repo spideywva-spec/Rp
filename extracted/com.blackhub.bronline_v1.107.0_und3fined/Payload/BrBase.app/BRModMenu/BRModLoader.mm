@@ -2,8 +2,8 @@
 #import "BRRuntime.h"
 
 static void BRInstallOverlays(void) {
-    BRModMenuInstall();
     BRVisualHUDInstall();
+    BRModMenuInstall();
 }
 
 __attribute__((constructor))

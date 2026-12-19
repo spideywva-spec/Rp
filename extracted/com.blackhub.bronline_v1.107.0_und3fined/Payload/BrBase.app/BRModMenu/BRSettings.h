@@ -25,4 +25,6 @@
 + (instancetype)shared;
 - (void)reset;
 - (void)load;
+- (BOOL)optionEnabledForKey:(NSString *)key defaultValue:(BOOL)defaultValue;
+- (void)setOptionEnabled:(BOOL)enabled forKey:(NSString *)key;
 @end
