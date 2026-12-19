@@ -212,6 +212,16 @@ static NSString *const BRSettingsKeyPrefix = @"BRNativeMenu.";
     }
     return self;
 }
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (self.hidden || self.alpha < 0.01 || !self.userInteractionEnabled) return nil;
+    if (!self.panel.hidden && CGRectContainsPoint(self.panel.frame, point)) {
+        return [self.panel hitTest:[self convertPoint:point toView:self.panel] withEvent:event];
+    }
+    if (!self.openButton.hidden && CGRectContainsPoint(self.openButton.frame, point)) {
+        return [self.openButton hitTest:[self convertPoint:point toView:self.openButton] withEvent:event];
+    }
+    return nil;
+}
 - (void)tickFPS {
     self.frameCount++;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();

@@ -25,16 +25,25 @@ BRModMenu/build_dylib.sh
 
 The output is `BRModMenu/build/BRModMenu.dylib`.
 
-This build script does not modify `BrBase`, its signing metadata or any framework.
-The generated dylib must be delivered to the app through the deployment method
-that is authorized for the target installation, and must be loaded with
-`DYLD_INSERT_LIBRARIES` or a signed app-level dependency.
+## IPA integration
+
+The repository's `Package Black Russia iOS IPA` workflow compiles the native
+dylib, embeds it in `BrBase.app/Frameworks`, and adds an `LC_LOAD_DYLIB` entry to
+the app executable. The loader constructor installs the floating menu after the
+app's UI becomes active. The workflow checks the arm64 binary and verifies that
+the load command points to the embedded dylib.
+
+The generated `BlackRussia-iOS-v1.107.0-Overlay-Unsigned.ipa` is deliberately
+unsigned because changing the app executable invalidates its original signature.
+It must be re-signed with a valid iOS signing certificate/profile before it can
+be installed. The CI package is not itself an installable signed app.
 
 ## Runtime data boundary
 
 `BRSetGameSnapshotProvider()` may supply live data through `BRGameSnapshot`.
-Without a provider, the HUD shows only its own FPS measurement and `PING --`.
-It never synthesizes player positions, HP, names, vehicles, items or ping.
+Without a provider, the HUD shows only its own FPS measurement, crosshair/FOV
+and `PING --`. It never synthesizes player positions, HP, names, vehicles, items
+or ping.
 
 The existing bundle contains no source-level engine hook for live entities.
 The `RakClient` symbols confirm networking code, but do not expose stable

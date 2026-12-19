@@ -33,21 +33,57 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist"
           echo "APP_BUNDLE_VALIDATED"
 
+      - name: Build native overlay dylib
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app/BRModMenu"
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          clang="$(xcrun --find clang++)"
+          mkdir -p "$RUNNER_TEMP/br-overlay"
+          "$clang" -x objective-c++ -std=c++17 \
+            -isysroot "$SDK" -arch arm64 -miphoneos-version-min=15.0 \
+            -fobjc-arc -fmodules \
+            -Werror=return-type \
+            -framework UIKit -framework QuartzCore -framework Foundation \
+            -dynamiclib -install_name '@executable_path/Frameworks/BRModMenu.dylib' \
+            "$ROOT/BRModMenu.mm" "$ROOT/BRVisualHUD.mm" "$ROOT/BRModLoader.mm" \
+            -o "$RUNNER_TEMP/br-overlay/BRModMenu.dylib"
+          file "$RUNNER_TEMP/br-overlay/BRModMenu.dylib"
+          xcrun --sdk iphoneos lipo -verify_arch arm64 "$RUNNER_TEMP/br-overlay/BRModMenu.dylib"
+
+      - name: Embed and load native overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app"
+          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          LOAD_PATH='@executable_path/Frameworks/BRModMenu.dylib'
+          mkdir -p "$APP/Frameworks"
+          cp "$RUNNER_TEMP/br-overlay/BRModMenu.dylib" "$APP/Frameworks/BRModMenu.dylib"
+          install_name_tool -add_load_dylib "$LOAD_PATH" "$APP/$EXECUTABLE"
+          otool -L "$APP/$EXECUTABLE" | grep -F "$LOAD_PATH"
+          test -f "$APP/Frameworks/BRModMenu.dylib"
+          codesign --remove-signature "$APP/$EXECUTABLE"
+          rm -rf "$APP/_CodeSignature"
+          echo "NATIVE_OVERLAY_EMBEDDED_AND_LOAD_COMMAND_VERIFIED"
+
       - name: Package IPA
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p Payload
           cp -R "extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload BlackRussia-iOS-v1.107.0.ipa
-          unzip -tq BlackRussia-iOS-v1.107.0.ipa
-          echo "IPA_PACKAGE_CREATED"
-          ls -lh BlackRussia-iOS-v1.107.0.ipa
+          ditto -c -k --sequesterRsrc --keepParent Payload BlackRussia-iOS-v1.107.0-Overlay-Unsigned.ipa
+          unzip -tq BlackRussia-iOS-v1.107.0-Overlay-Unsigned.ipa
+          echo "OVERLAY_IPA_PACKAGE_CREATED"
+          ls -lh BlackRussia-iOS-v1.107.0-Overlay-Unsigned.ipa
+          echo "This artifact is unsigned and must be re-signed with a valid iOS certificate before installation."
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BlackRussia-iOS-v1.107.0-IPA
-          path: BlackRussia-iOS-v1.107.0.ipa
+          name: BlackRussia-iOS-v1.107.0-Overlay-Unsigned-IPA
+          path: BlackRussia-iOS-v1.107.0-Overlay-Unsigned.ipa
           if-no-files-found: error
           retention-days: 14

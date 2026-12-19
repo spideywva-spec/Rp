@@ -23,4 +23,10 @@ static void BRModConstructor(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(1.0*NSEC_PER_SEC)),
                        dispatch_get_main_queue(),^{ BRInstallOverlays(); });
     }];
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                       object:nil queue:NSOperationQueue.mainQueue
+                                                   usingBlock:^(NSNotification *notification) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.25*NSEC_PER_SEC)),
+                       dispatch_get_main_queue(),^{ BRInstallOverlays(); });
+    }];
 }
