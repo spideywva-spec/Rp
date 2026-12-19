@@ -108,11 +108,15 @@ public struct EndpointDiagnosticsView: View {
             Form {
                 Section("Game server") {
                     TextField("Game server IP / host", text: $model.host)
+#if os(iOS)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+#endif
                     TextField("Game server port", text: $model.port)
+#if os(iOS)
                         .keyboardType(.numberPad)
+#endif
                     Picker("Transport", selection: $model.transport) {
                         Text("UDP").tag(ServerProfile.Transport.udp)
                         Text("TCP").tag(ServerProfile.Transport.tcp)
@@ -123,9 +127,11 @@ public struct EndpointDiagnosticsView: View {
 
                 Section("Black Russia API (separate)") {
                     TextField("API base URL (HTTPS)", text: $model.apiBaseURL)
+#if os(iOS)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+#endif
                 }
 
                 Section("Connection diagnostics") {
