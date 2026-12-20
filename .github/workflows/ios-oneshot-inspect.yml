@@ -25,7 +25,7 @@ jobs:
           ROOT="extracted/com.blackhub.bronline_v1.107.0_und3fined"
           APP="$ROOT/Payload/BrBase.app"
           PLIST="$APP/Info.plist"
-          find "$ROOT" -maxdepth 5 \\( -name Info.plist -o -name '*.app' -o -name '*.ipa' \\) -print | tee package-paths.txt
+          find "$ROOT" -maxdepth 5 -print | grep -E '(^|/)(Info\.plist|[^/]+\.app|[^/]+\.ipa)$' | tee package-paths.txt
           if [[ ! -f "$PLIST" ]]; then
             echo "::error::Expected app Info.plist missing: $PLIST"
             exit 1
