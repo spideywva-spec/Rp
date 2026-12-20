@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Mach-O analysis helper
-        run: python3 -m pip install --user lief
+        run: python3 -m pip install --user lief capstone
       - name: Extract network-related strings and symbols
         run: python3 .github/scripts/inspect_ios_network.py
       - name: Probe configured endpoint (diagnostic only)
