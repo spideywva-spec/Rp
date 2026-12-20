@@ -1,10 +1,12 @@
 {
   "profile": "custom",
-  "label": "My Black Russia server",
+  "label": "User-owned Black Russia server",
   "host": "195.18.27.226",
   "port": 2789,
-  "transport": "tcp",
+  "gameTransport": "raknet-or-enet-udp",
   "apiBaseUrl": null,
   "gameEndpoint": "195.18.27.226:2789",
-  "notes": "This profile records the user's game-server endpoint. It is not wired into the proprietary BrBase binary/API until the client connection protocol and source integration point are identified."
+  "clientVersion": "1.107.0",
+  "connectionOverrideStatus": "configured-not-injected",
+  "notes": "Target endpoint supplied by the user. Native iOS BrBase gameplay connection still obtains its server target through client/server selection; this profile alone does not alter the proprietary binary. Do not report successful game login based on a TCP probe."
 }
