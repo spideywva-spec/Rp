@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: dropbox-bronline-import
+          ref: blackrussia-ios-v2
       - name: Locate app bundle and executable
         shell: bash
         run: |
