@@ -73,3 +73,6 @@ for path in TARGETS:
 output = "\n".join(report)
 Path("ios-network-inspection.txt").write_text(output, encoding="utf-8")
 print(output)
+
+
+# ARM64 call-site tracing is added in a follow-up pass when Capstone is available.
