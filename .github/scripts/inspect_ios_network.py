@@ -128,6 +128,6 @@ else:
         except Exception as exc:
             report.append(f"## ARM64 tracing failed for {path}: {type(exc).__name__}: {exc}")
 
-output = "\\n".join(report)
+output = "\n".join(report)
 Path("ios-network-inspection.txt").write_text(output, encoding="utf-8")
 print(output)
