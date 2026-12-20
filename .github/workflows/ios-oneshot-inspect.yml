@@ -32,32 +32,43 @@ jobs:
           fi
           EXE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
           EXE="$APP/$EXE_NAME"
+          FRAMEWORK="$APP/Frameworks/blackrussia-client.framework/blackrussia-client"
           echo "APP=$APP" >> "$GITHUB_ENV"
           echo "EXE=$EXE" >> "$GITHUB_ENV"
+          echo "FRAMEWORK=$FRAMEWORK" >> "$GITHUB_ENV"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST" || true
           /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST" || true
           test -f "$EXE"
-      - name: Mach-O architecture and load commands
+          test -f "$FRAMEWORK"
+      - name: Inspect app and game framework Mach-O
         shell: bash
         run: |
           set -euo pipefail
-          file "$EXE" | tee macho-file.txt
-          lipo -info "$EXE" | tee macho-architectures.txt
+          file "$EXE" "$FRAMEWORK" | tee macho-file.txt
+          lipo -info "$EXE" "$FRAMEWORK" | tee macho-architectures.txt
           otool -L "$EXE" | tee linked-libraries.txt
+          otool -L "$FRAMEWORK" | tee framework-linked-libraries.txt
           otool -l "$EXE" | tee load-commands.txt
+          otool -l "$FRAMEWORK" | tee framework-load-commands.txt
+          nm -gU "$FRAMEWORK" 2>&1 | tee framework-exported-symbols.txt || true
+          strings -a "$FRAMEWORK" | grep -Ei 'player|entity|camera|world|vehicle|health|position|render|network|raknet|game.?state|snapshot|debug|cheat|mod.?menu' | sort -u | tee framework-interesting-strings.txt || true
           xcrun --sdk iphoneos --show-sdk-version | tee ios-sdk-version.txt
           find "$APP/Frameworks" -maxdepth 2 -type f -print 2>/dev/null | tee embedded-framework-files.txt || true
       - name: Upload diagnostics
         uses: actions/upload-artifact@v4
         with:
-          name: black-russia-ios-1.107-mach-o-inspection
+          name: black-russia-ios-1.107-runtime-inspection
           path: |
             package-paths.txt
             macho-file.txt
             macho-architectures.txt
             linked-libraries.txt
+            framework-linked-libraries.txt
             load-commands.txt
+            framework-load-commands.txt
+            framework-exported-symbols.txt
+            framework-interesting-strings.txt
             ios-sdk-version.txt
             embedded-framework-files.txt
           if-no-files-found: error
