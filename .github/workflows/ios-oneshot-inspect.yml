@@ -25,7 +25,7 @@ jobs:
           ROOT="extracted/com.blackhub.bronline_v1.107.0_und3fined"
           APP="$ROOT/Payload/BrBase.app"
           PLIST="$APP/Info.plist"
-          find "$ROOT" -maxdepth 5 \( -name Info.plist -o -name '*.app' -o -name '*.ipa' \) -print | tee package-paths.txt
+          find "$ROOT" -maxdepth 5 \\( -name Info.plist -o -name '*.app' -o -name '*.ipa' \\) -print | tee package-paths.txt
           if [[ ! -f "$PLIST" ]]; then
             echo "::error::Expected app Info.plist missing: $PLIST"
             exit 1
@@ -57,13 +57,26 @@ jobs:
           strings -a "$FRAMEWORK" > framework-all-strings.txt
           grep -Ei 'server|hostname|host.?name|ip.?address|port|https?://|connect|socket|raknet|handshake|auth|login|endpoint|remote.?address|master.?list|join.?game' app-all-strings.txt | sort -u | tee app-network-strings.txt || true
           grep -Ei 'server|hostname|host.?name|ip.?address|port|https?://|connect|socket|raknet|handshake|auth|login|endpoint|remote.?address|master.?list|join.?game' framework-all-strings.txt | sort -u | tee framework-network-strings.txt || true
-          find "$APP" -type f \( -iname '*.json' -o -iname '*.ini' -o -iname '*.cfg' -o -iname '*.xml' -o -iname '*.plist' -o -iname '*.txt' \) -print | sort | tee app-config-files.txt
+          find "$APP" -type f \\( -iname '*.json' -o -iname '*.ini' -o -iname '*.cfg' -o -iname '*.xml' -o -iname '*.plist' -o -iname '*.txt' \\) -print | sort | tee app-config-files.txt
           xcrun --sdk iphoneos --show-sdk-version | tee ios-sdk-version.txt
           find "$APP/Frameworks" -maxdepth 2 -type f -print 2>/dev/null | tee embedded-framework-files.txt || true
+      - name: Deep Mach-O reverse engineering outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Full disassembly can be large; compress it for artifact download.
+          xcrun --find llvm-objdump | tee llvm-objdump-path.txt
+          xcrun llvm-objdump --macho --disassemble --demangle --symbolize-operands "$FRAMEWORK" 2>&1 | gzip -9 > framework-disassembly.txt.gz
+          # Demangle exported symbols and retain likely networking/auth/server/player entry points.
+          nm -gU "$FRAMEWORK" 2>/dev/null | c++filt | tee framework-exported-symbols-demangled.txt
+          grep -Ei 'RakNet|RakPeer|Network|Connect|Disconnect|Server|Auth|Login|Handshake|Socket|Player|Pool|World|Render|Update|Callback|Sync' framework-exported-symbols-demangled.txt | tee framework-network-game-symbols.txt || true
+          # Imported networking APIs reveal the system-level transport used by the client.
+          nm -u "$FRAMEWORK" 2>&1 | c++filt | grep -Ei 'socket|connect|send|recv|CFNetwork|NSURLSession|Network.framework|RakNet|host|DNS|HTTP|TLS|SSL' | tee framework-network-imports.txt || true
+          # Keep raw strings and disassembly as research artifacts, not proof of runtime behavior.
       - name: Upload diagnostics
         uses: actions/upload-artifact@v4
         with:
-          name: black-russia-ios-1.107-runtime-inspection
+          name: black-russia-ios-1.107-deep-macho-re
           path: |
             package-paths.txt
             macho-file.txt
@@ -73,8 +86,18 @@ jobs:
             load-commands.txt
             framework-load-commands.txt
             framework-exported-symbols.txt
+            framework-exported-symbols-demangled.txt
+            framework-network-game-symbols.txt
+            framework-network-imports.txt
             framework-interesting-strings.txt
+            app-all-strings.txt
+            framework-all-strings.txt
+            app-network-strings.txt
+            framework-network-strings.txt
+            app-config-files.txt
             ios-sdk-version.txt
             embedded-framework-files.txt
+            llvm-objdump-path.txt
+            framework-disassembly.txt.gz
           if-no-files-found: error
           retention-days: 14
