@@ -1,0 +1,36 @@
+name: Replace Rp with OneShot BlackRussia upstream
+
+on:
+  push:
+    branches:
+      - blackrussia-ios-v2
+    paths:
+      - .github/workflows/replace-with-oneshot.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          ref: blackrussia-ios-v2
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Clone upstream OneShot
+        run: git clone --depth 1 https://github.com/mazerc0de/OneShot-BlackRussia.git /tmp/oneshot
+
+      - name: Replace repository files with upstream
+        run: |
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a /tmp/oneshot/. .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Replace Rp contents with mazerc0de/OneShot-BlackRussia upstream" || true
+          git push --force origin HEAD:blackrussia-ios-v2
