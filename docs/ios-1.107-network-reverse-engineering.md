@@ -21,7 +21,7 @@ Artifact ID: 17357136702
 ## Evidence-based network architecture inference
 - The client contains a RakNet-derived UDP gameplay transport (socket layer, RakClient/RakPeer, packet processing, connection acceptance and auth response paths).
 - The server-selection/auth UI also has HTTP request/response abstractions and a server-list parser. The server list and login/session bootstrap appear separate from the RakNet gameplay connection.
-- No literal target `195.18.27.226:2789` was found in the filtered framework networking strings. Server address likely comes from server-list/API response or runtime data, not a simple embedded IP constant.
+- No literal target `195.18.27.226:2789` was found in the filtered framework networking strings. The app binary does contain multiple Black Russia client API base URLs: `https://api.blackrussia.online/client/`, `https://api.black-russia.com/client/`, CBT variants (`api-cbt`, `api-cbt2`, `api-cbt3`), backup `api-backup111`, and stage endpoints. These indicate the HTTP bootstrap/server-list API is distinct from the raw gameplay server address. Server address likely comes from API response or runtime `ServerItem` data, not a simple embedded IP constant.
 
 ## What this does NOT prove
 - No live connection was attempted from the iOS app to the user-provided host.
@@ -32,3 +32,8 @@ Artifact ID: 17357136702
 1. Trace `SelectServerModel::TryPlayServerAsync` / `EnterServer` and HTTP server-list parsing to find how host/port are passed into game networking.
 2. Trace the game-side caller of `RakClient::Connect` and inspect auth/hash/RPC initialization.
 3. Compare with a compatible private server implementation and test reachability/handshake in a controlled session before attempting endpoint override.
+
+## Additional API endpoint strings
+- Production client API candidates embedded in app strings: `https://api.blackrussia.online/client/` and `https://api.black-russia.com/client/`.
+- Other environment bases: `api-cbt.blackrussia.online/client/`, `api-cbt2.blackrussia.online/client/`, `api-cbt3.blackrussia.online/client/`, `api-backup111.blackrussia.online/client/`, `stage-eu.blackrussia.online/client/`, `stage-ru.blackrussia.online/client/`.
+- These are string-level evidence only; the specific active endpoint and request routes still need to be established by tracing request construction/runtime config.
