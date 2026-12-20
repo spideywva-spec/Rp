@@ -23,13 +23,13 @@ jobs:
         run: |
           set -euo pipefail
           ROOT="extracted/com.blackhub.bronline_v1.107.0_und3fined"
+          APP="$ROOT/Payload/BrBase.app"
+          PLIST="$APP/Info.plist"
           find "$ROOT" -maxdepth 5 \( -name Info.plist -o -name '*.app' -o -name '*.ipa' \) -print | tee package-paths.txt
-          PLIST="$(find "$ROOT" -name Info.plist -print -quit)"
-          if [[ -z "$PLIST" ]]; then
-            echo "::error::No Info.plist found under $ROOT"
+          if [[ ! -f "$PLIST" ]]; then
+            echo "::error::Expected app Info.plist missing: $PLIST"
             exit 1
           fi
-          APP="$(dirname "$PLIST")"
           EXE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
           EXE="$APP/$EXE_NAME"
           echo "APP=$APP" >> "$GITHUB_ENV"
