@@ -76,3 +76,58 @@ print(output)
 
 
 # ARM64 call-site tracing is added in a follow-up pass when Capstone is available.
+
+
+# ARM64 cross-reference pass: list BL call-sites that target exported RakNet
+# Connect functions. This is static evidence only; it does not rewrite the binary.
+try:
+    import lief
+    from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
+    from capstone.arm64 import ARM64_INS_BL
+except ImportError:
+    report.append("## ARM64 call-site tracing unavailable (install lief + capstone)")
+else:
+    for path in TARGETS:
+        if not path.is_file():
+            continue
+        try:
+            binary = lief.parse(str(path))
+            if binary is None:
+                report.append(f"## Could not parse Mach-O: {path}")
+                continue
+            symbols = list(binary.symbols)
+            targets = {}
+            for sym in symbols:
+                name = getattr(sym, "name", "")
+                if name and ("RakPeer::Connect" in name or "RakClient::Connect" in name):
+                    targets[int(sym.value)] = name
+            if not targets:
+                report.append(f"## No exported Connect symbol addresses in {path}")
+                continue
+            md = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
+            hits = []
+            for section in binary.sections:
+                try:
+                    data = bytes(section.content)
+                    base = int(section.virtual_address)
+                except Exception:
+                    continue
+                if not data or "text" not in section.name.lower():
+                    continue
+                for insn in md.disasm(data, base):
+                    if insn.id == ARM64_INS_BL and insn.operands:
+                        op = insn.operands[0]
+                        if op.type == 2 and int(op.imm) in targets:
+                            hits.append((insn.address, targets[int(op.imm)], insn.mnemonic, insn.op_str))
+            report.append(f"## ARM64 direct BL references in {path}")
+            if hits:
+                for address, target, mnemonic, operands in hits:
+                    report.append(f"0x{address:x} -> {target} ({mnemonic} {operands})")
+            else:
+                report.append("No direct BL references found; indirect calls/vtable dispatch are not covered.")
+        except Exception as exc:
+            report.append(f"## ARM64 tracing failed for {path}: {type(exc).__name__}: {exc}")
+
+output = "\\n".join(report)
+Path("ios-network-inspection.txt").write_text(output, encoding="utf-8")
+print(output)
