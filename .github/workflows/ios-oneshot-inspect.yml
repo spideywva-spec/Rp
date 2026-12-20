@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           file "$EXE" "$FRAMEWORK" | tee macho-file.txt
-          lipo -info "$EXE" "$FRAMEWORK" | tee macho-architectures.txt
+          { lipo -info "$EXE"; lipo -info "$FRAMEWORK"; } | tee macho-architectures.txt
           otool -L "$EXE" | tee linked-libraries.txt
           otool -L "$FRAMEWORK" | tee framework-linked-libraries.txt
           otool -l "$EXE" | tee load-commands.txt
