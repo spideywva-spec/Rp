@@ -57,7 +57,7 @@ jobs:
           strings -a "$FRAMEWORK" > framework-all-strings.txt
           grep -Ei 'server|hostname|host.?name|ip.?address|port|https?://|connect|socket|raknet|handshake|auth|login|endpoint|remote.?address|master.?list|join.?game' app-all-strings.txt | sort -u | tee app-network-strings.txt || true
           grep -Ei 'server|hostname|host.?name|ip.?address|port|https?://|connect|socket|raknet|handshake|auth|login|endpoint|remote.?address|master.?list|join.?game' framework-all-strings.txt | sort -u | tee framework-network-strings.txt || true
-          find "$APP" -type f \\( -iname '*.json' -o -iname '*.ini' -o -iname '*.cfg' -o -iname '*.xml' -o -iname '*.plist' -o -iname '*.txt' \\) -print | sort | tee app-config-files.txt
+          find "$APP" -type f \( -iname '*.json' -o -iname '*.ini' -o -iname '*.cfg' -o -iname '*.xml' -o -iname '*.plist' -o -iname '*.txt' \) -print | sort | tee app-config-files.txt
           xcrun --sdk iphoneos --show-sdk-version | tee ios-sdk-version.txt
           find "$APP/Frameworks" -maxdepth 2 -type f -print 2>/dev/null | tee embedded-framework-files.txt || true
       - name: Deep Mach-O reverse engineering outputs
